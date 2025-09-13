@@ -43,8 +43,13 @@ export class ChangeDetector {
 
     // Check for relationship changes
     relationships.forEach((relationship) => {
-      const originalRelData = originalData[relationship.name] || [];
-      const currentRelData = currentData[relationship.name] || [];
+      const originalRelData = originalData[relationship.name];
+      const currentRelData = currentData[relationship.name];
+
+      // Skip if both are null/undefined (no changes)
+      if (originalRelData == null && currentRelData == null) {
+        return;
+      }
 
       const relationshipChanges = this.detectRelationshipChanges(
         originalRelData,
@@ -158,51 +163,65 @@ export class ChangeDetector {
     return false;
   }
 
-  private static detectRelationshipChanges(original: any[], current: any[]) {
+  private static detectRelationshipChanges(original: any, current: any) {
     const added: any[] = [];
     const updated: any[] = [];
     const deleted: any[] = [];
+
+    // Handle different relationship types and data structures
+    const originalArray = this.normalizeRelationshipData(original);
+    const currentArray = this.normalizeRelationshipData(current);
 
     // Create maps for easier lookup
     const originalMap = new Map();
     const currentMap = new Map();
 
-    original.forEach((item) => {
-      if (item.id) {
-        originalMap.set(item.id, item);
-      }
-    });
+    // Safely process original array
+    if (Array.isArray(originalArray)) {
+      originalArray.forEach((item) => {
+        if (item && item.id) {
+          originalMap.set(item.id, item);
+        }
+      });
+    }
 
-    current.forEach((item) => {
-      if (item.id) {
-        currentMap.set(item.id, item);
-      }
-    });
+    // Safely process current array
+    if (Array.isArray(currentArray)) {
+      currentArray.forEach((item) => {
+        if (item && item.id) {
+          currentMap.set(item.id, item);
+        }
+      });
+    }
 
     // Find added items (exist in current but not in original)
-    current.forEach((item) => {
-      if (!item.id || !originalMap.has(item.id)) {
-        // New item (no ID or ID not in original)
-        added.push(item);
-      } else {
-        // Existing item - check if updated
-        const originalItem = originalMap.get(item.id);
-        if (this.hasObjectChanged(originalItem, item)) {
-          console.log(`Item ${item.id} has changes:`, {
-            original: originalItem,
-            current: item,
-          });
-          updated.push(item);
+    if (Array.isArray(currentArray)) {
+      currentArray.forEach((item) => {
+        if (!item || !item.id || !originalMap.has(item.id)) {
+          // New item (no ID or ID not in original)
+          added.push(item);
+        } else {
+          // Existing item - check if updated
+          const originalItem = originalMap.get(item.id);
+          if (this.hasObjectChanged(originalItem, item)) {
+            console.log(`Item ${item.id} has changes:`, {
+              original: originalItem,
+              current: item,
+            });
+            updated.push(item);
+          }
         }
-      }
-    });
+      });
+    }
 
     // Find deleted items (exist in original but not in current)
-    original.forEach((item) => {
-      if (item.id && !currentMap.has(item.id)) {
-        deleted.push(item);
-      }
-    });
+    if (Array.isArray(originalArray)) {
+      originalArray.forEach((item) => {
+        if (item && item.id && !currentMap.has(item.id)) {
+          deleted.push(item);
+        }
+      });
+    }
 
     // Only return changes if there are actual changes
     if (added.length === 0 && updated.length === 0 && deleted.length === 0) {
@@ -216,5 +235,44 @@ export class ChangeDetector {
     });
 
     return { added, updated, deleted };
+  }
+
+  /**
+   * Normalize relationship data to always return an array
+   * Handles many-to-one (objects), one-to-many (arrays), and null/undefined cases
+   */
+  private static normalizeRelationshipData(data: any): any[] {
+    if (data === null || data === undefined) {
+      return [];
+    }
+
+    if (Array.isArray(data)) {
+      // Filter out null/undefined items from arrays
+      return data.filter((item) => item != null);
+    }
+
+    if (typeof data === "object") {
+      // Handle many-to-one relationships that return single objects
+      // Check if it has an id field (likely a relationship object)
+      if (data.id !== undefined) {
+        return [data];
+      }
+
+      // If it's an object without id, it might be empty or malformed
+      // Check if it has any properties that suggest it's a relationship object
+      const keys = Object.keys(data);
+      if (keys.length > 0) {
+        // It's an object with properties but no id - might be a malformed relationship
+        console.warn("Relationship object without id field:", data);
+        return [];
+      }
+
+      // Empty object
+      return [];
+    }
+
+    // For primitive types, return empty array
+    console.warn("Unexpected relationship data type:", typeof data, data);
+    return [];
   }
 }

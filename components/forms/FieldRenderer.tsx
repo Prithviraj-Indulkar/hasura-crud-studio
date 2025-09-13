@@ -45,6 +45,8 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({ field }) => {
     validation,
     min,
     max,
+    allowedTypes,
+    maxFileSize,
   } = field;
 
   // Check conditional display
@@ -274,9 +276,9 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({ field }) => {
                 value={field.value}
                 onChange={field.onChange}
                 multiple={type === "multi_file"}
-                allowedTypes={["image/*", "application/pdf"]}
+                allowedTypes={allowedTypes || ["image/*", "application/pdf"]}
                 maxFiles={5}
-                maxFileSize={10 * 1024 * 1024} // 10MB
+                maxFileSize={maxFileSize || 10 * 1024 * 1024} // 10MB
                 required={required}
                 disabled={readonly}
                 label={label}
@@ -310,6 +312,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({ field }) => {
             validation={validation}
             maxItems={field.maxItems || 50}
             label={label}
+            widget={widget}
           />
         );
 
@@ -340,6 +343,24 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({ field }) => {
         );
     }
   };
+  // console.log("Type: ", type, " Widget: ", widget);
+  if (type==="text[]" && widget === "rich_text") {
+    return (
+      <div>
+        <TextArrayWidget
+          name={name}
+          control={control}
+          placeholder={placeholder}
+          disabled={readonly}
+          widget={widget}
+          label={label}
+          maxItems={field.maxItems || 50}
+          error={error}
+          validation={validation}
+        />
+      </div>
+    );
+  }
 
   if (widget === "hidden") {
     return renderWidget();

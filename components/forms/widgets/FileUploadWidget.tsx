@@ -6,8 +6,8 @@ import { Upload, X, Image as ImageIcon, File, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { MediaItem } from "@/lib/services/MediaService";
-import { FormIdManager } from "@/lib/services/FormIdManager";
 import { IdGeneratorService } from "@/lib/services/IdGeneratorService";
+import axios from "axios";
 
 interface FileUploadWidgetProps {
   value?: string | string[] | null; // Changed to accept s3_url values
@@ -130,61 +130,48 @@ export function FileUploadWidget({
         const uploadedUrls: string[] = [];
 
         for (const file of acceptedFiles) {
-          // Step 1: Get signed URL
-          const signedUrlResponse = await fetch("/api/media/signed-url", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              filename: file.name,
-              contentType: file.type,
-              size: file.size,
-              folderId: undefined, // No folder for form uploads
-            }),
-          });
-
-          if (!signedUrlResponse.ok) {
-            throw new Error("Failed to get signed URL");
+          const apiEndpoint = process.env.HASURA_API_ENDPOINT;
+          if (!apiEndpoint) {
+            throw new Error("API endpoint is not set");
           }
 
-          const { uploadUrl, s3Key, fields } = await signedUrlResponse.json();
+          const tokenUrl = apiEndpoint + "/v1/studio/token";
 
-          // Step 2: Upload to S3 using signed URL (PUT method)
-          const uploadResponse = await fetch(uploadUrl, {
-            method: "PUT",
-            body: file,
+          const tokenResponse = await axios.post(
+            tokenUrl,
+            {
+              AllowedMimeTypes: allowedTypes,
+              MaxFileSize: formatFileSize(maxFileSize),
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${process.env.HASURA_TOKEN}`,
+              },
+            }
+          );
+
+          const token = tokenResponse.data.payload.Token;
+
+          const formData = new FormData();
+          formData.append("file", file);
+
+          const uploadUrl = apiEndpoint + "/v1/studio/upload";
+          if (!uploadUrl) {
+            throw new Error("Upload URL is not set");
+          }
+
+          const newUploadResponse = await axios.post(uploadUrl, formData, {
             headers: {
-              "Content-Type": file.type,
+              Authorization: `Bearer ${token}`,
             },
           });
 
-          if (!uploadResponse.ok) {
+          if (newUploadResponse.status !== 200) {
             throw new Error("Failed to upload to S3");
           }
 
-          // Step 3: Save media metadata to database
-          const saveResponse = await fetch("/api/media/save", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              s3Key,
-              filename: file.name,
-              contentType: file.type,
-              size: file.size,
-              folderId: undefined,
-            }),
-          });
-
-          if (!saveResponse.ok) {
-            throw new Error("Failed to save media metadata");
-          }
-
-          const mediaItem = await saveResponse.json();
-          uploadedFiles.push(mediaItem);
-          uploadedUrls.push(mediaItem.s3_url);
+          const documentKey = newUploadResponse.data.payload.key;
+          console.log("Document key:", documentKey);
 
           // Update progress
           setUploadProgress((prev) => prev + 100 / acceptedFiles.length);
@@ -279,18 +266,6 @@ export function FileUploadWidget({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <label className="text-sm font-medium">
-          {label}
-          {required && <span className="text-red-500 ml-1">*</span>}
-        </label>
-        {multiple && (
-          <span className="text-xs text-gray-500">
-            {displayData.length}/{maxFiles} files
-          </span>
-        )}
-      </div>
-
       {/* Upload Area */}
       {(!multiple || displayData.length < maxFiles) && (
         <div

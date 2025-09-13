@@ -53,6 +53,7 @@ export const SchemaRenderer: React.FC<SchemaRendererProps> = ({
                   relatedSchema={relatedSchema}
                   parentId={parentId}
                   mode={config.mode}
+                  relatedSchemas={config.relatedSchemas}
                 />
               </div>
             ) : null;
@@ -85,6 +86,7 @@ export const SchemaRenderer: React.FC<SchemaRendererProps> = ({
                     relationship={rel}
                     relatedSchema={relatedSchema}
                     mode={config.mode}
+                    relatedSchemas={config.relatedSchemas}
                   />
                 </div>
               );
@@ -123,6 +125,7 @@ export const SchemaRenderer: React.FC<SchemaRendererProps> = ({
                   relatedSchema={relatedSchema}
                   parentId={parentId}
                   mode={config.mode}
+                  relatedSchemas={config.relatedSchemas}
                 />
               </div>
             );

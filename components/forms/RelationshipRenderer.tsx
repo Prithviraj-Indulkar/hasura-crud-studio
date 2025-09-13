@@ -7,12 +7,14 @@ import { RelationshipConfig } from "@/lib/schema/FormGenerator";
 import { RelationshipSelect } from "@/components/forms/widgets/RelationshipSelect";
 import { OneToManyManager } from "@/components/forms/widgets/OneToManyManager";
 import { Field, Schema } from "@/lib/schema/types";
+import { OneToOneManager } from "./widgets/OneToOneManager";
 
 interface RelationshipRendererProps {
   relationship: RelationshipConfig;
   relatedSchema: Schema;
   parentId?: string;
   mode?: "create" | "edit";
+  relatedSchemas?: Record<string, Schema>;
 }
 
 export const RelationshipRenderer: React.FC<RelationshipRendererProps> = ({
@@ -20,6 +22,7 @@ export const RelationshipRenderer: React.FC<RelationshipRendererProps> = ({
   relatedSchema,
   parentId,
   mode,
+  relatedSchemas = {},
 }) => {
   const { control } = useFormContext();
 
@@ -32,15 +35,29 @@ export const RelationshipRenderer: React.FC<RelationshipRendererProps> = ({
         relatedSchema={relatedSchema}
         className="mb-6"
         parentId={parentId}
+        relatedSchemas={relatedSchemas}
       />
     );
   }
+  if (relationship.type === "one-to-one") {
+    return (
+      <OneToOneManager
+        relationship={relationship}
+        fieldName={relationship.name}
+        relatedSchema={relatedSchema}
+        className="mb-6"
+        parentId={parentId}
+        relatedSchemas={relatedSchemas}
+      />
+    );
+  }
+
 
   // Determine if this relationship should be disabled in edit mode
   // For many-to-one and one-to-one relationships, they represent foreign keys that shouldn't be changed
   const shouldDisableInEdit =
     mode === "edit" &&
-    (relationship.type === "many-to-one" || relationship.type === "one-to-one");
+    (relationship.type === "many-to-one");
 
   // Use RelationshipSelect for other relationship types
   return (

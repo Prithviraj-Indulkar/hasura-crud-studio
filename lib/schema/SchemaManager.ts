@@ -84,33 +84,12 @@ export class SchemaManager {
 
       schema = response.cms_config_page_schemas?.[0] || null;
 
-      const relatedSchemas: Record<string, Schema> = {};
-
-      // Fetch all related component schemas
+      // Fetch all related component schemas recursively
       if (schema?.relationships && includeRelated) {
-        for (const relationship of schema.relationships) {
-          const relatedSchema = await this.getSchema(
-            relationship.target_component
-          );
-          if (relatedSchema) {
-            relatedSchemas[relationship.target_component] = relatedSchema;
-
-            // Recursively fetch nested relationships for the related schema
-            if (relatedSchema.relationships) {
-              for (const nestedRel of relatedSchema.relationships) {
-                const nestedSchema = await this.getSchema(
-                  nestedRel.target_component
-                );
-                if (
-                  nestedSchema &&
-                  !relatedSchemas[nestedRel.target_component]
-                ) {
-                  relatedSchemas[nestedRel.target_component] = nestedSchema;
-                }
-              }
-            }
-          }
-        }
+        const relatedSchemas = await this.fetchRelatedSchemasRecursively(
+          schema.relationships,
+          new Set([name]) // Track visited schemas to prevent infinite loops
+        );
         schema.related_schemas = relatedSchemas;
       }
     } catch (error: any) {
@@ -140,6 +119,53 @@ export class SchemaManager {
     return schema;
   }
 
+  /**
+   * Recursively fetch all related schemas and their nested relationships
+   * @param relationships - Array of relationships to process
+   * @param visited - Set of schema names already visited to prevent infinite loops
+   * @returns Record of all related schemas
+   */
+  private async fetchRelatedSchemasRecursively(
+    relationships: any[],
+    visited: Set<string>
+  ): Promise<Record<string, Schema>> {
+    const relatedSchemas: Record<string, Schema> = {};
+
+    for (const relationship of relationships) {
+      const targetComponent = relationship.target_component;
+
+      // Skip if we've already visited this schema to prevent infinite loops
+      if (visited.has(targetComponent)) {
+        continue;
+      }
+
+      const relatedSchema = await this.getSchema(targetComponent);
+      if (relatedSchema) {
+        relatedSchemas[targetComponent] = relatedSchema;
+
+        // Mark this schema as visited
+        visited.add(targetComponent);
+
+        // Recursively fetch nested relationships
+        if (
+          relatedSchema.relationships &&
+          relatedSchema.relationships.length > 0
+        ) {
+          const nestedRelatedSchemas =
+            await this.fetchRelatedSchemasRecursively(
+              relatedSchema.relationships,
+              visited
+            );
+
+          // Merge nested related schemas
+          Object.assign(relatedSchemas, nestedRelatedSchemas);
+        }
+      }
+    }
+
+    return relatedSchemas;
+  }
+
   async getSchemaWithRelated(
     name: string,
     version: string = "latest"
@@ -150,30 +176,14 @@ export class SchemaManager {
     const schema = await this.getSchema(name, version);
     if (!schema) return null;
 
-    const relatedSchemas: Record<string, Schema> = {};
+    let relatedSchemas: Record<string, Schema> = {};
 
-    // Fetch all related component schemas
+    // Fetch all related component schemas recursively
     if (schema.relationships) {
-      for (const relationship of schema.relationships) {
-        const relatedSchema = await this.getSchema(
-          relationship.target_component
-        );
-        if (relatedSchema) {
-          relatedSchemas[relationship.target_component] = relatedSchema;
-
-          // Recursively fetch nested relationships for the related schema
-          if (relatedSchema.relationships) {
-            for (const nestedRel of relatedSchema.relationships) {
-              const nestedSchema = await this.getSchema(
-                nestedRel.target_component
-              );
-              if (nestedSchema && !relatedSchemas[nestedRel.target_component]) {
-                relatedSchemas[nestedRel.target_component] = nestedSchema;
-              }
-            }
-          }
-        }
-      }
+      relatedSchemas = await this.fetchRelatedSchemasRecursively(
+        schema.relationships,
+        new Set([name]) // Track visited schemas to prevent infinite loops
+      );
     }
 
     return { schema, relatedSchemas };

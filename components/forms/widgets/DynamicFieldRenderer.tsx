@@ -12,18 +12,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { CKEditor } from "@ckeditor/ckeditor5-react";
-import ClassicEditor from "@ckeditor/ckeditor5-build-classic";
+// import { CKEditor } from "@ckeditor/ckeditor5-react";
+// import { ClassicEditor } from "ckeditor5";
 import { Field, Schema } from "@/lib/schema/types";
 import { VirtualizedSelect } from "./VirtualizedSelect";
+import { SimpleTextArray } from "./SimpleTextArray";
+import { OneToManyManager } from "./OneToManyManager";
+import { OneToOneManager } from "./OneToOneManager";
+// import { TextArrayWidget } from "./TextArrayWidget";
+import dynamic from "next/dynamic";
+import "react-quill-new/dist/quill.snow.css";
+import { FileUploadWidget } from "./FileUploadWidget";
+const ReactQuill = dynamic(() => import("react-quill-new"), { ssr: false });
 
-interface DynamicFieldRendererProps {
+type DynamicFieldRendererProps = {
   schema: Schema;
   item: any;
-  itemIndex: number;
+  itemIndex: number | null;
   fieldName: string;
   onUpdate: (updatedItem: any) => void;
-}
+  relatedSchemas?: Record<string, Schema>;
+  parentId?: string;
+  mode?: "create" | "edit";
+};
 
 export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
   schema,
@@ -31,6 +42,8 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
   itemIndex,
   fieldName,
   onUpdate,
+  relatedSchemas = {},
+  parentId,
 }) => {
   const { setValue } = useFormContext();
 
@@ -47,7 +60,13 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
     onUpdate(updatedItem);
 
     // Also update the form context with correct path
-    setValue(`${fieldName}.${itemIndex}.${field}`, value, {
+    // For one-to-one relationships, don't use array indexing
+    const fieldPath =
+      itemIndex !== null
+        ? `${fieldName}.${itemIndex}.${field}`
+        : `${fieldName}.${field}`;
+
+    setValue(fieldPath, value, {
       shouldDirty: true,
       shouldTouch: true,
       shouldValidate: true,
@@ -55,7 +74,11 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
   };
 
   const renderField = (field: Field) => {
-    const fieldKey = `${fieldName}.${itemIndex}.${field.name}`;
+    // For one-to-one relationships, don't use array indexing
+    const fieldKey =
+      itemIndex !== null
+        ? `${fieldName}.${itemIndex}.${field.name}`
+        : `${fieldName}.${field.name}`;
     const fieldValue = item[field.name] || "";
 
     // Skip hidden and auto-generated fields
@@ -63,9 +86,8 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
       return null;
     }
 
-    if (field.auto_populate && fieldValue) {
-      return null;
-    }
+    // For auto-populated fields, show them as read-only if they have a value
+    // Don't hide them completely as users should see what was auto-populated
 
     const label =
       field.ui_config?.label ||
@@ -75,6 +97,51 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
     const placeholder =
       field.ui_config?.placeholder || `Enter ${label.toLowerCase()}`;
     const isRequired = field.required && !field.default;
+
+    if (field.type === "text[]") {
+      return (
+        <div key={field.name} className="space-y-2 col-span-2">
+          <Label htmlFor={fieldKey}>
+            {label}
+            {isRequired && <span className="text-destructive ml-1">*</span>}
+          </Label>
+          <SimpleTextArray
+            value={Array.isArray(fieldValue) ? fieldValue : []}
+            onChange={(value: string[]) => handleFieldChange(field.name, value)}
+            placeholder={placeholder}
+            disabled={false}
+            maxItems={field.validation?.max_items || 50}
+            helpText={field.ui_config?.help_text}
+            widget={field.ui_config?.widget}
+          />
+        </div>
+      );
+    }
+
+    if (field.ui_config?.widget === "file_upload") {
+      return (
+        <div key={field.name} className="space-y-2">
+          <Label htmlFor={fieldKey}>
+            {label}
+            {isRequired && <span className="text-destructive ml-1">*</span>}
+          </Label>
+          <FileUploadWidget
+            value={fieldValue}
+            onChange={(value) => handleFieldChange(field.name, value)}
+            multiple={false}
+            allowedTypes={
+              field.validation?.file_types || ["image/*", "application/pdf"]
+            }
+            maxFiles={1}
+            maxFileSize={field.validation?.file_size || 10 * 1024 * 1024} // 10MB
+            required={isRequired}
+            disabled={false}
+            label={label}
+          />
+        </div>
+      );
+    }
+
     switch (field.type) {
       case "text":
         if (field.ui_config?.widget === "rich_text") {
@@ -85,70 +152,23 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
                 {isRequired && <span className="text-destructive ml-1">*</span>}
               </Label>
               <div className="border rounded-md border-gray-200">
-                <CKEditor
-                  editor={ClassicEditor as any}
-                  data={fieldValue || ""}
-                  onChange={(event, editor) => {
-                    const data = editor.getData();
-                    handleFieldChange(field.name, data);
+                <ReactQuill
+                  theme="snow"
+                  value={fieldValue || ""}
+                  onChange={(content, delta, source, editor) => {
+                    handleFieldChange(field.name, content);
                   }}
-                  config={{
-                    placeholder: placeholder || "Enter your content...",
+                  onBlur={() => {}}
+                  placeholder={placeholder || "Enter your content..."}
+                  modules={{
                     toolbar: [
-                      "heading",
-                      "|",
-                      "bold",
-                      "italic",
-                      "underline",
-                      "|",
-                      "bulletedList",
-                      "numberedList",
-                      "|",
-                      "outdent",
-                      "indent",
-                      "|",
-                      "link",
-                      "blockQuote",
-                      "|",
-                      "insertTable",
-                      "|",
-                      "undo",
-                      "redo",
+                      [{ header: [1, 2, 3, 4, 5, 6, false] }],
+                      ["bold", "italic", "underline"],
+                      [{ list: "ordered" }, { list: "bullet" }],
+                      [{ indent: "-1" }, { indent: "+1" }],
+                      ["link", "blockquote"],
+                      ["clean"],
                     ],
-                    heading: {
-                      options: [
-                        {
-                          model: "paragraph",
-                          title: "Paragraph",
-                          class: "ck-heading_paragraph",
-                        },
-                        {
-                          model: "heading1",
-                          view: "h1",
-                          title: "Heading 1",
-                          class: "ck-heading_heading1",
-                        },
-                        {
-                          model: "heading2",
-                          view: "h2",
-                          title: "Heading 2",
-                          class: "ck-heading_heading2",
-                        },
-                        {
-                          model: "heading3",
-                          view: "h3",
-                          title: "Heading 3",
-                          class: "ck-heading_heading3",
-                        },
-                      ],
-                    },
-                    table: {
-                      contentToolbar: [
-                        "tableColumn",
-                        "tableRow",
-                        "mergeTableCells",
-                      ],
-                    },
                   }}
                 />
               </div>
@@ -188,7 +208,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
           // For regular foreign key fields, show the relationship selector
           return (
             <VirtualizedSelect
-              key={field.name}
+              key={fieldKey}
               name={field.name}
               value={fieldValue}
               onChange={(value) => handleFieldChange(field.name, value)}
@@ -378,6 +398,28 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
           );
         }
 
+        // Handle auto-populated fields - show as read-only with the auto-populated value
+        if (field.auto_populate && fieldValue) {
+          return (
+            <div key={field.name} className="space-y-2">
+              <Label htmlFor={fieldKey}>
+                {label}
+                {isRequired && <span className="text-destructive ml-1">*</span>}
+              </Label>
+              <Input
+                id={fieldKey}
+                type="text"
+                value={fieldValue}
+                readOnly
+                className="bg-muted"
+              />
+              <p className="text-xs text-muted-foreground">
+                Auto-populated from parent context
+              </p>
+            </div>
+          );
+        }
+
         // For auto-generated UUIDs, show as read-only
         if (field.primary_key || field.auto_generate) {
           const displayValue =
@@ -453,9 +495,96 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
     return "grid-cols-3";
   };
 
+  // Render nested relationships
+  const renderNestedRelationships = () => {
+    if (!schema.relationships || schema.relationships.length === 0) {
+      return null;
+    }
+
+    return (
+      <div className="mt-6 space-y-4">
+        {schema.relationships.map((relationship) => {
+          const relatedSchema = relatedSchemas[relationship.target_component];
+          if (!relatedSchema) {
+            return null;
+          }
+
+          const relationshipConfig = {
+            name: relationship.name,
+            type: relationship.type,
+            targetComponent: relationship.target_component,
+            title: relationship.name
+              .replace(/_/g, " ")
+              .replace(/\b\w/g, (l: string) => l.toUpperCase()),
+            required: relationship.required || false,
+            allowCreate: relationship.config?.allow_create !== false,
+            allowEdit: relationship.config?.allow_edit !== false,
+            allowDelete: relationship.config?.allow_delete !== false,
+            sortable: relationship.config?.sortable,
+            maxItems: relationship.config?.max_items,
+            sourceField: relationship.source_field,
+            displayField: relationship.config?.display_field,
+          };
+
+          // Render nested relationships directly using the managers
+          // Construct the correct nested field path
+          const nestedFieldName =
+            itemIndex !== undefined
+              ? `${fieldName}.${itemIndex}.${relationship.name}`
+              : relationship.name;
+
+          // For nested relationships, the parentId should be the ID of the current item
+          // not the original parent. This ensures proper auto-population in deeply nested forms.
+          const currentItemId = item?.id || parentId;
+
+          if (relationship.type === "one-to-many") {
+            return (
+              <div
+                key={relationship.name}
+                className="border-l-2 border-blue-200 pl-4 ml-2"
+              >
+                <OneToManyManager
+                  relationship={relationshipConfig}
+                  fieldName={nestedFieldName}
+                  relatedSchema={relatedSchema}
+                  className="mb-6"
+                  parentId={currentItemId}
+                  relatedSchemas={relatedSchemas}
+                />
+              </div>
+            );
+          }
+
+          if (relationship.type === "one-to-one") {
+            return (
+              <div
+                key={relationship.name}
+                className="border-l-2 border-green-200 pl-4 ml-2"
+              >
+                <OneToOneManager
+                  relationship={relationshipConfig}
+                  fieldName={nestedFieldName}
+                  relatedSchema={relatedSchema}
+                  className="mb-6"
+                  parentId={currentItemId}
+                  relatedSchemas={relatedSchemas}
+                />
+              </div>
+            );
+          }
+
+          return null;
+        })}
+      </div>
+    );
+  };
+
   return (
-    <div className={`grid ${getGridCols()} gap-4`}>
-      {schema.schema_definition.fields.map(renderField)}
+    <div className="space-y-6">
+      <div className={`grid ${getGridCols()} gap-4`}>
+        {schema.schema_definition.fields.map(renderField)}
+      </div>
+      {renderNestedRelationships()}
     </div>
   );
 };

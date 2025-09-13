@@ -29,6 +29,7 @@ interface OneToManyManagerProps {
   relatedSchema: Schema;
   className?: string;
   parentId?: string; // The ID of the parent record for reference_id
+  relatedSchemas?: Record<string, Schema>;
 }
 
 export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
@@ -37,6 +38,7 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
   relatedSchema,
   className = "",
   parentId,
+  relatedSchemas = {},
 }) => {
   const { watch, setValue } = useFormContext();
   const items = watch(fieldName) || [];
@@ -257,7 +259,7 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
 
                 return (
                   <Card
-                    key={index}
+                    key={item?.id || item?.name || index}
                     className="border border-slate-200 dark:border-slate-700"
                   >
                     {/* Item Header */}
@@ -362,6 +364,9 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
                           onUpdate={(updatedItem) =>
                             updateItem(index, updatedItem)
                           }
+                          relatedSchemas={relatedSchemas}
+                          parentId={parentId}
+                          mode="edit"
                         />
                       </div>
                     )}

@@ -263,6 +263,9 @@ export class FormGenerator {
         grid_cols: field.ui_config?.grid_cols,
         maxItems: field.validation?.max_items,
         foreignKey: field.foreign_key,
+        // Set allowedTypes for file upload fields
+        allowedTypes: field.validation?.file_types,
+        maxFileSize: field.validation?.file_size,
       };
     });
   }
@@ -481,9 +484,9 @@ export class FormGenerator {
         ${tableName}(where: {${primaryKey.name}: {_eq: $id}}) {
     `;
 
-    // Add all fields
+    // Add all fields (always include primary key)
     schema.schema_definition.fields.forEach((field) => {
-      if (!field.ui_config?.hidden) {
+      if (!field.ui_config?.hidden || field.primary_key) {
         query += `      ${field.name}\n`;
       }
     });
@@ -545,112 +548,21 @@ export class FormGenerator {
         ${tableName}(where: {${primaryKey.name}: {_eq: $id}}) {
     `;
 
-    // Add all main fields
+    // Add all main fields (always include primary key)
     schema.schema_definition.fields.forEach((field) => {
-      if (!field.ui_config?.hidden) {
+      if (!field.ui_config?.hidden || field.primary_key) {
         query += `      ${field.name}\n`;
       }
     });
 
-    // Add relationships with full data
+    // Add relationships with full data recursively
     if (schema.relationships) {
-      schema.relationships.forEach((rel) => {
-        const relatedSchema = relatedSchemas[rel.target_component];
-        const displayField = schema?.schema_definition?.fields?.find(
-          (f) => f.name === rel.source_field
-        )?.ui_config?.display_field;
-
-        if (rel.type === "many-to-one") {
-          query += `      ${rel.graphql_field} {\n`;
-          query += `        id\n`;
-          query += `        ${displayField}\n`;
-
-          // // Add other important fields from related schema
-          if (relatedSchema?.schema_definition?.fields) {
-            relatedSchema.schema_definition.fields.forEach((field) => {
-              if (
-                field.type === "text" &&
-                !field.ui_config?.hidden &&
-                field.name !== "id"
-              ) {
-                console.log("field", field.name);
-                // query += `        ${field.name}\n`;
-              }
-            });
-          }
-          query += `      }\n`;
-        } else if (rel.type === "one-to-many" || rel.type === "one-to-one") {
-          query += `      ${rel.graphql_field} {\n`;
-          query += `        id\n`;
-
-          // Add all fields from the related component schema
-          if (relatedSchema?.schema_definition?.fields) {
-            relatedSchema.schema_definition.fields.forEach((field) => {
-              if (!field.ui_config?.hidden) {
-                query += `        ${field.name}\n`;
-              }
-            });
-          }
-
-          // Add nested relationships for the related component
-          if (relatedSchema?.relationships) {
-            relatedSchema.relationships.forEach((nestedRel) => {
-              if (
-                nestedRel.type === "many-to-one" ||
-                nestedRel.type === "one-to-one"
-              ) {
-                // console.log("nestedRel", nestedRel.graphql_field);
-                // query += `        ${nestedRel.graphql_field} {\n`;
-                // query += `          id\n`;
-                // query += `          ${nestedRel.ui_config?.display_field}\n`;
-                // query += `        }\n`;
-              } else if (nestedRel.type === "one-to-many") {
-                console.log("nestedRel", nestedRel.graphql_field);
-                // query += `        ${nestedRel.graphql_field} {\n`;
-                // query += `          id\n`;
-                // Add basic fields for nested one-to-many
-                const nestedSchema = relatedSchemas[nestedRel.target_component];
-                if (nestedSchema?.schema_definition?.fields) {
-                  nestedSchema.schema_definition.fields.forEach((field) => {
-                    if (
-                      !field.ui_config?.hidden &&
-                      ["name", "title", "value"].includes(field.name)
-                    ) {
-                      console.log("field", field.name);
-                      // query += `          ${field.name}\n`;
-                    }
-                  });
-                }
-                query += `        }\n`;
-              }
-            });
-          }
-
-          query += `      }\n`;
-        } else if (rel.type === "many-to-many") {
-          query += `      ${rel.graphql_field} {\n`;
-          query += `        id\n`;
-          query += `        ${
-            relatedSchema?.schema_definition?.fields?.find(
-              (f) => f.name === rel.source_field
-            )?.ui_config?.display_field
-          }\n`;
-
-          // Add other important fields from related schema
-          if (relatedSchema?.schema_definition?.fields) {
-            relatedSchema.schema_definition.fields.forEach((field) => {
-              if (
-                field.type === "text" &&
-                !field.ui_config?.hidden &&
-                field.name !== "id"
-              ) {
-                query += `        ${field.name}\n`;
-              }
-            });
-          }
-          query += `      }\n`;
-        }
-      });
+      query += this.buildRelationshipQuery(
+        schema.relationships,
+        relatedSchemas,
+        new Set([schema.name]), // Track visited schemas to prevent infinite loops
+        "      " // Initial indentation
+      );
     }
 
     query += `    }\n  }`;
@@ -666,33 +578,230 @@ export class FormGenerator {
       // Transform the data for form consumption
       const formData = { ...entityData };
 
-      // Process relationships for form fields
+      // Process relationships for form fields recursively
       if (schema.relationships) {
-        schema.relationships.forEach((rel) => {
-          if (rel.type === "many-to-one" || rel.type === "one-to-one") {
-            // Set both the foreign key field AND the relationship field for the form
-            if (entityData[rel.graphql_field]) {
-              // Set the foreign key field (for data storage)
-              formData[rel.source_field] = entityData[rel.graphql_field].id;
-              // Set the relationship field (for form display) - keep the object for the RelationshipSelect
-              formData[rel.name] = entityData[rel.graphql_field];
-            } else {
-              // Handle null/empty relationship
-              formData[rel.source_field] = null;
-              formData[rel.name] = null;
-            }
-            // Remove the GraphQL field name from form data since we've moved it to the relationship name
-            delete formData[rel.graphql_field];
-          }
-          // For one-to-many and many-to-many, keep the array structure
-        });
+        // Get the main entity's ID - try different possible field names
+        const mainEntityId = entityData.id || entityData[primaryKey.name] || entityId;
+
+        this.processRelationshipsForForm(
+          formData,
+          entityData,
+          schema.relationships,
+          relatedSchemas,
+          mainEntityId // Pass the main entity's ID as parentId for first-level relationships
+        );
       }
-      console.log("formData", formData);
       return formData;
     } catch (error) {
       console.error("Error fetching initial data with relationships:", error);
       return {};
     }
+  }
+
+  /**
+   * Recursively builds GraphQL query for relationships
+   * @param relationships - Array of relationships to process
+   * @param relatedSchemas - All available related schemas
+   * @param visited - Set of schema names already visited to prevent infinite loops
+   * @param indent - Current indentation level
+   * @returns GraphQL query string for relationships
+   */
+  private buildRelationshipQuery(
+    relationships: any[],
+    relatedSchemas: Record<string, Schema>,
+    visited: Set<string>,
+    indent: string
+  ): string {
+    let query = "";
+
+    relationships.forEach((rel) => {
+      const relatedSchema = relatedSchemas[rel.target_component];
+
+      // Skip if we've already visited this schema to prevent infinite loops
+      if (!relatedSchema || visited.has(rel.target_component)) {
+        return;
+      }
+
+      // Mark this schema as visited for this branch
+      const newVisited = new Set(visited);
+      newVisited.add(rel.target_component);
+
+      if (rel.type === "many-to-one") {
+        query += `${indent}${rel.graphql_field} {\n`;
+        query += `${indent}  id\n`;
+
+        // Add all fields from the related schema
+        if (relatedSchema.schema_definition?.fields) {
+          relatedSchema.schema_definition.fields.forEach((field) => {
+            if (!field.ui_config?.hidden && field.name !== "id") {
+              query += `${indent}  ${field.name}\n`;
+            }
+          });
+        }
+
+        // Add nested relationships recursively
+        if (relatedSchema.relationships && relatedSchema.relationships.length > 0) {
+          query += this.buildRelationshipQuery(
+            relatedSchema.relationships,
+            relatedSchemas,
+            newVisited,
+            indent + "  "
+          );
+        }
+
+        query += `${indent}}\n`;
+      } else if (rel.type === "one-to-many" || rel.type === "one-to-one") {
+        query += `${indent}${rel.graphql_field} {\n`;
+        query += `${indent}  id\n`;
+
+        // Add all fields from the related component schema
+        if (relatedSchema.schema_definition?.fields) {
+          relatedSchema.schema_definition.fields.forEach((field) => {
+            if (!field.ui_config?.hidden && field.name !== "id") {
+              query += `${indent}  ${field.name}\n`;
+            }
+          });
+        }
+
+        // Add nested relationships recursively
+        if (relatedSchema.relationships && relatedSchema.relationships.length > 0) {
+          query += this.buildRelationshipQuery(
+            relatedSchema.relationships,
+            relatedSchemas,
+            newVisited,
+            indent + "  "
+          );
+        }
+
+        query += `${indent}}\n`;
+      } else if (rel.type === "many-to-many") {
+        query += `${indent}${rel.graphql_field} {\n`;
+        query += `${indent}  id\n`;
+
+        // Add all fields from the related schema
+        if (relatedSchema.schema_definition?.fields) {
+          relatedSchema.schema_definition.fields.forEach((field) => {
+            if (!field.ui_config?.hidden && field.name !== "id") {
+              query += `${indent}  ${field.name}\n`;
+            }
+          });
+        }
+
+        // Add nested relationships recursively
+        if (relatedSchema.relationships && relatedSchema.relationships.length > 0) {
+          query += this.buildRelationshipQuery(
+            relatedSchema.relationships,
+            relatedSchemas,
+            newVisited,
+            indent + "  "
+          );
+        }
+
+        query += `${indent}}\n`;
+      }
+    });
+
+    return query;
+  }
+
+  /**
+   * Recursively processes relationships for form field initialization
+   * @param formData - The form data object to populate
+   * @param entityData - The raw entity data from GraphQL
+   * @param relationships - Array of relationships to process
+   * @param relatedSchemas - All available related schemas
+   * @param parentId - The ID of the parent entity for auto-population
+   */
+  private processRelationshipsForForm(
+    formData: any,
+    entityData: any,
+    relationships: any[],
+    relatedSchemas: Record<string, Schema>,
+    parentId?: string
+  ): void {
+    relationships.forEach((rel) => {
+      if (rel.type === "many-to-one") {
+        // Set both the foreign key field AND the relationship field for the form
+        if (entityData[rel.graphql_field]) {
+          // Set the foreign key field (for data storage)
+          formData[rel.source_field] = entityData[rel.graphql_field].id;
+          // Set the relationship field (for form display) - keep the object for the RelationshipSelect
+          formData[rel.name] = entityData[rel.graphql_field];
+        } else {
+          // Handle null/empty relationship - but only set to null if the field doesn't already have a value
+          // This prevents overriding existing foreign key values when processing nested relationships
+          if (formData[rel.source_field] === undefined) {
+            formData[rel.source_field] = null;
+          }
+          if (formData[rel.name] === undefined) {
+            formData[rel.name] = null;
+          }
+        }
+        // Only remove the GraphQL field name if it's different from the relationship name
+        if (rel.graphql_field !== rel.name) {
+          delete formData[rel.graphql_field];
+        }
+      } else if (rel.type === "one-to-many" || rel.type === "one-to-one") {
+        // For one-to-many and one-to-one relationships, keep the array/object structure
+        // and recursively process nested relationships within each item
+
+        if (entityData[rel.graphql_field]) {
+          const relationshipData = entityData[rel.graphql_field];
+          formData[rel.name] = relationshipData;
+
+          // Process nested relationships within each relationship item
+          const relatedSchema = relatedSchemas[rel.target_component];
+          if (relatedSchema) {
+            if (Array.isArray(relationshipData)) {
+              // For one-to-many relationships
+              formData[rel.name].forEach((item: any) => {
+                // Apply auto-population to existing items (use formData items, not entityData items)
+                this.applyAutoPopulationToExistingItem(item, relatedSchema, parentId);
+
+                // Process nested relationships recursively
+                if (relatedSchema.relationships) {
+                  this.processRelationshipsForForm(
+                    item,
+                    item,
+                    relatedSchema.relationships!,
+                    relatedSchemas,
+                    item.id // Pass the current item's ID as parentId for deeper nesting
+                  );
+                }
+              });
+            } else {
+              // For one-to-one relationships
+              // Apply auto-population to existing item (use formData item, not entityData item)
+              this.applyAutoPopulationToExistingItem(formData[rel.name], relatedSchema, parentId);
+
+              // Process nested relationships recursively
+              if (relatedSchema.relationships) {
+                this.processRelationshipsForForm(
+                  formData[rel.name],
+                  formData[rel.name],
+                  relatedSchema.relationships!,
+                  relatedSchemas,
+                  formData[rel.name].id // Pass the current item's ID as parentId for deeper nesting
+                );
+              }
+            }
+          }
+        }
+        // Only remove the GraphQL field name if it's different from the relationship name
+        if (rel.graphql_field !== rel.name) {
+          delete formData[rel.graphql_field];
+        }
+      } else if (rel.type === "many-to-many") {
+        // For many-to-many relationships, keep the array structure
+        if (entityData[rel.graphql_field]) {
+          formData[rel.name] = entityData[rel.graphql_field];
+        }
+        // Only remove the GraphQL field name if it's different from the relationship name
+        if (rel.graphql_field !== rel.name) {
+          delete formData[rel.graphql_field];
+        }
+      }
+    });
   }
 
   buildInsertMutation(schema: Schema): string {
@@ -729,5 +838,38 @@ export class FormGenerator {
         }
       }
     `;
+  }
+
+  /**
+   * Applies auto-population logic to existing items loaded from the database
+   * @param item - The existing item to apply auto-population to
+   * @param schema - The schema for this item
+   * @param parentId - The ID of the parent entity
+   */
+  private applyAutoPopulationToExistingItem(
+    item: any,
+    schema: Schema,
+    parentId?: string
+  ): void {
+
+
+    if (!schema.schema_definition?.fields || !parentId) {
+      return;
+    }
+
+    schema.schema_definition.fields.forEach((field) => {
+      if (field.auto_populate) {
+        const autoPopulate = field.auto_populate;
+
+        if (autoPopulate.source === "parent_context") {
+          // Only set the value if it's currently null/undefined or doesn't match the expected parent ID
+          if (!item[field.name] || item[field.name] !== parentId) {
+            item[field.name] = parentId;
+          }
+        }
+        // Can extend this for other auto-population sources in the future
+        // e.g., current_user, timestamp, etc.
+      }
+    });
   }
 }

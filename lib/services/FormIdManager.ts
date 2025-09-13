@@ -52,7 +52,7 @@ export class FormIdManager {
       const processedItem = { ...item };
 
       // Set the foreign key (reference_id) - use the tracked field if available
-      const parentIdField = processedItem._parentIdField || foreignKeyField;
+      const parentIdField = foreignKeyField;
       // Check if the field has auto_populate from parent_context
       if (relatedSchema?.schema_definition?.fields) {
         const fields = relatedSchema?.schema_definition?.fields;
@@ -68,7 +68,7 @@ export class FormIdManager {
       }
 
       // Clean up tracking field
-      delete processedItem._parentIdField;
+      // delete processedItem._parentIdField;
 
       processedItems.push(processedItem);
     }

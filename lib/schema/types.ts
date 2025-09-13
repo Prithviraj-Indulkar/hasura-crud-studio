@@ -78,6 +78,8 @@ export type ValidationRules = {
   max_items?: number; // Maximum number of items in arrays
   email?: boolean; // Validates email format
   url?: boolean; // Validates URL format
+  file_types?: string[]; // File type for file upload fields
+  file_size?: number; // File size for file upload fields
 };
 
 export type FieldUIConfig = {

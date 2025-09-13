@@ -15,7 +15,7 @@ import { ChangeDetector } from "@/lib/services/ChangeDetector";
 import { toast } from "sonner";
 import { Field, FormTab, Schema } from "@/lib/schema/types";
 
-interface DynamicSchemaFormProps {
+type DynamicSchemaFormProps ={
   schemaName: string;
   entityId?: string;
   parentId?: string;
@@ -126,12 +126,45 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
       console.log("Form submitted with data:", formData);
 
       if (formConfig?.mode === "edit" && originalData) {
-        // Use intelligent change detection for edit mode
-        const changes = ChangeDetector.detectChanges(
-          originalData,
-          formData,
-          formConfig.relationships
-        );
+        // Check if schema has nested relationships (relationships with their own relationships)
+        const hasNestedRelationships = formConfig.relationships.some(rel => {
+          const relatedSchema = formConfig.relatedSchemas?.[rel.targetComponent];
+          return relatedSchema?.relationships && relatedSchema.relationships.length > 0;
+        });
+
+        if (hasNestedRelationships) {
+          // For schemas with nested relationships, use the forms API which handles complex relationships
+          console.log("Schema has nested relationships, using forms API for edit");
+          const processedData = await processFormData(formData, formConfig!);
+
+          const response = await fetch(`/api/forms/${schemaName}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              data: processedData,
+              entityId,
+            }),
+          });
+
+          if (!response.ok) {
+            const errorData = await response.json();
+            console.error("Edit mode API error:", errorData);
+            throw new Error(
+              `Failed to save data: ${
+                errorData.error || errorData.message || "Unknown error"
+              }`
+            );
+          }
+
+          const result = await response.json();
+          console.log("Save successful:", result);
+        } else {
+          // Use intelligent change detection for edit mode (for simple schemas without nested relationships)
+          const changes = ChangeDetector.detectChanges(
+            originalData,
+            formData,
+            formConfig.relationships
+          );
 
         console.log("Original data:", originalData);
         console.log("Current form data:", formData);
@@ -317,7 +350,8 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
           }
         }
 
-        console.log("All changes saved successfully");
+          console.log("All changes saved successfully");
+        }
 
         // Show success toast
         toast.success("Changes saved successfully!", {
