@@ -28,7 +28,6 @@ export async function POST(request: NextRequest) {
 
     // Execute the query through Hasura admin client
     const result = await adminClient.request(operation.query, variables);
-
     return NextResponse.json({
       data: result,
       operationName,

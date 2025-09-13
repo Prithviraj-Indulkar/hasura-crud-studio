@@ -20,8 +20,8 @@ export async function GET(
 
     try {
       const query = `
-          query GetSingleOption($id: String!) {
-            ${componentName}_by_pk(id: $id) {
+          query GetSingleOption($${valueField}: String!) {
+            ${componentName}_by_pk(${valueField}: $${valueField}) {
               ${valueField}
               ${labelField}
             }
@@ -45,10 +45,10 @@ export async function GET(
     }
 
     return NextResponse.json({
-      data: {
+      data: data ? {
         value: data[valueField],
         label: data[labelField],
-      },
+      } : null,
       componentName,
       optionId,
     });

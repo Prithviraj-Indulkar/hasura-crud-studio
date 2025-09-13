@@ -11,16 +11,6 @@ const cacheManager = new CacheManager(
   process.env.CACHE === "true"
 );
 
-// Helper function to build table name from schema name
-function getTableName(schemaName: string): string {
-  // Convert camelCase or PascalCase to snake_case and pluralize
-  const snakeCase = schemaName
-    .replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
-    .replace(/^_/, "");
-
-  // Simple pluralization - add 's' if doesn't end with 's'
-  return snakeCase;
-}
 
 // Helper function to build GraphQL query for listing data
 async function buildListQuery(
@@ -84,7 +74,7 @@ export async function GET(
       return NextResponse.json({ error: "Schema not found" }, { status: 404 });
     }
 
-    const tableName = getTableName(schemaName);
+    const tableName = schema.schema_definition.table?.hasura_table_name || "";
     const fields = schema.schema_definition.fields;
     const relationships = schema.relationships || [];
     const ui_schema = schema.ui_schema;
@@ -127,7 +117,7 @@ export async function GET(
       //console.log("fields in get api", fields);
       // Build and execute the query
       const query = await buildListQuery(
-        tableName,
+        tableName || "",
         schema.schema_definition.table?.primary_key || "id",
         fields,
         relationships,
@@ -195,7 +185,7 @@ export async function POST(
       return NextResponse.json({ error: "Schema not found" }, { status: 404 });
     }
 
-    const tableName = getTableName(schemaName);
+    const tableName = schema.schema_definition.table?.hasura_table_name;
 
     // Build insert mutation
     const mutation = gql`

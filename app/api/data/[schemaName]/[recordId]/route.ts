@@ -160,7 +160,18 @@ export async function PUT(
           (f: Field) => f.name === fieldName
         );
         if (field && !field.auto_generate && !field.primary_key) {
-          updateData[fieldName] = fieldValue;
+          // Skip fields that are hidden or auto-populated
+          // if (field.ui_config?.hidden || field.auto_populate) {
+          //   continue;
+          // }
+          // Skip null values for required fields to avoid GraphQL validation errors
+          if (fieldValue === null && field.required) {
+            continue;
+          }
+          // Only include non-null values or explicitly allow null for optional fields
+          if (fieldValue !== null || !field.required) {
+            updateData[fieldName] = fieldValue;
+          }
         }
       }
     }
