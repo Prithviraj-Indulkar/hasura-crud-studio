@@ -5,13 +5,19 @@ import { useDropzone } from "react-dropzone";
 import { Upload, X, Image as ImageIcon, File, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { MediaItem } from "@/lib/services/MediaService";
-import { IdGeneratorService } from "@/lib/services/IdGeneratorService";
 import axios from "axios";
 
+// Simple interface for display data derived from URLs
+interface FileDisplayData {
+  filename: string;
+  url: string;
+  mimeType: string;
+  size?: number;
+}
+
 interface FileUploadWidgetProps {
-  value?: string | string[] | null; // Changed to accept s3_url values
-  onChange?: (value: string | string[] | null) => void; // Changed to return s3_url values
+  value?: string | string[] | null; // URLs - can be string, array of strings, empty string, empty array, or null
+  onChange?: (value: string | string[] | null) => void; // URLs - returns string, array, empty string, or empty array
   multiple?: boolean;
   allowedTypes?: string[];
   maxFiles?: number;
@@ -26,7 +32,7 @@ export function FileUploadWidget({
   onChange,
   multiple = false,
   allowedTypes = ["image/*", "application/pdf"],
-  maxFiles = 5,
+  maxFiles = 1,
   maxFileSize = 10 * 1024 * 1024, // 10MB
   required = false,
   disabled = false,
@@ -35,68 +41,49 @@ export function FileUploadWidget({
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
 
-  // Separate state for display data (full media items)
-  const [displayData, setDisplayData] = useState<MediaItem[]>([]);
+  // State for display data derived from URLs
+  const [displayData, setDisplayData] = useState<FileDisplayData[]>([]);
 
-  // Convert s3_url values to display data on mount and when value changes
-  useEffect(() => {
-    const loadDisplayData = async () => {
-      if (!value) {
-        setDisplayData([]);
-        return;
-      }
+  // Helper function to create display data from URL
+  const createDisplayDataFromUrl = (url: string): FileDisplayData => {
+    const filename = url.split("/").pop() || "Unknown file";
+    const extension = filename.split(".").pop()?.toLowerCase() || "";
 
-      const urls = Array.isArray(value) ? value : [value];
-      const mediaItems: MediaItem[] = [];
+    // Determine MIME type from extension
+    let mimeType = "application/octet-stream";
+    if (["jpg", "jpeg", "png", "gif", "webp"].includes(extension)) {
+      mimeType = `image/${extension === "jpg" ? "jpeg" : extension}`;
+    } else if (extension === "pdf") {
+      mimeType = "application/pdf";
+    } else if (["mp4", "avi", "mov", "wmv"].includes(extension)) {
+      mimeType = `video/${extension}`;
+    } else if (["mp3", "wav", "ogg"].includes(extension)) {
+      mimeType = `audio/${extension}`;
+    }
 
-      for (const url of urls) {
-        const id = await IdGeneratorService.generateId();
-
-        try {
-          // Try to find media item by s3_url
-          const response = await fetch(
-            `/api/media/by-url?url=${encodeURIComponent(url)}`
-          );
-          if (response.ok) {
-            const mediaItem = await response.json();
-            mediaItems.push(mediaItem);
-          } else {
-            // If not found, create a minimal media item for display
-            mediaItems.push({
-              id: id,
-              filename: url.split("/").pop() || "Unknown file",
-              original_filename: url.split("/").pop() || "Unknown file",
-              mime_type: "application/octet-stream",
-              file_extension: url.split(".").pop() || "",
-              size: 0,
-              s3_url: url,
-              created_by: "system",
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            });
-          }
-        } catch (error) {
-          console.error("Error loading media item for URL:", url, error);
-          // Create a minimal media item for display
-          mediaItems.push({
-            id: id,
-            filename: url.split("/").pop() || "Unknown file",
-            original_filename: url.split("/").pop() || "Unknown file",
-            mime_type: "application/octet-stream",
-            file_extension: url.split(".").pop() || "",
-            size: 0,
-            s3_url: url,
-            created_by: "system",
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          });
-        }
-      }
-
-      setDisplayData(mediaItems);
+    return {
+      filename,
+      url,
+      mimeType,
     };
+  };
 
-    loadDisplayData();
+  // Convert URLs to display data on mount and when value changes
+  useEffect(() => {
+    if (
+      !value ||
+      value === "" ||
+      (Array.isArray(value) && value.length === 0)
+    ) {
+      setDisplayData([]);
+      return;
+    }
+
+    const urls = Array.isArray(value) ? value : [value];
+    // Filter out empty strings
+    const validUrls = urls.filter((url) => url && url.trim() !== "");
+    const fileDisplayData = validUrls.map(createDisplayDataFromUrl);
+    setDisplayData(fileDisplayData);
   }, [value]);
 
   const onDrop = useCallback(
@@ -126,36 +113,24 @@ export function FileUploadWidget({
       setUploadProgress(0);
 
       try {
-        const uploadedFiles: MediaItem[] = [];
         const uploadedUrls: string[] = [];
 
         for (const file of acceptedFiles) {
-          const apiEndpoint = process.env.HASURA_API_ENDPOINT;
-          if (!apiEndpoint) {
-            throw new Error("API endpoint is not set");
-          }
+          const tokenUrl = "/api/media/get-token";
 
-          const tokenUrl = apiEndpoint + "/v1/studio/token";
-
-          const tokenResponse = await axios.post(
-            tokenUrl,
-            {
-              AllowedMimeTypes: allowedTypes,
-              MaxFileSize: formatFileSize(maxFileSize),
-            },
-            {
-              headers: {
-                Authorization: `Bearer ${process.env.HASURA_TOKEN}`,
-              },
-            }
-          );
+          const tokenResponse = await axios.post(tokenUrl, {
+            AllowedMimeTypes: allowedTypes,
+            MaxFileSize: maxFileSize,
+          });
 
           const token = tokenResponse.data.payload.Token;
+          // console.log("Token:", token);
 
           const formData = new FormData();
           formData.append("file", file);
 
-          const uploadUrl = apiEndpoint + "/v1/studio/upload";
+          const publicEndpoint = process.env.NEXT_PUBLIC_PUBLIC_ENDPOINT;
+          const uploadUrl = publicEndpoint + "/v1/studio/upload-new";
           if (!uploadUrl) {
             throw new Error("Upload URL is not set");
           }
@@ -235,19 +210,17 @@ export function FileUploadWidget({
     disabled: disabled || uploading,
   });
 
-  const removeFile = (fileId: string) => {
+  const removeFile = (fileUrl: string) => {
     if (!onChange) return;
-
-    // Find the media item to get its s3_url
-    const mediaItem = displayData.find((item) => item.id === fileId);
-    if (!mediaItem) return;
 
     if (multiple) {
       const currentUrls = Array.isArray(value) ? value : value ? [value] : [];
-      const newUrls = currentUrls.filter((url) => url !== mediaItem.s3_url);
-      onChange(newUrls.length > 0 ? newUrls : null);
+      const newUrls = currentUrls.filter((url) => url !== fileUrl);
+      // For multiple files, return empty array or null based on whether there are remaining files
+      onChange(newUrls.length > 0 ? newUrls : []);
     } else {
-      onChange(null);
+      // For single file, return empty string instead of null to avoid Hasura validation errors
+      onChange("");
     }
   };
 
@@ -317,19 +290,19 @@ export function FileUploadWidget({
       {displayData.length > 0 && (
         <div className="space-y-2">
           {displayData.map((file) => (
-            <Card key={file.id} className="border border-gray-200">
+            <Card key={file.url} className="border border-gray-200">
               <CardContent className="p-3">
                 <div className="flex items-center space-x-3">
                   <div className="flex-shrink-0">
-                    {file.mime_type.startsWith("image/") ? (
+                    {file.mimeType.startsWith("image/") ? (
                       <img
-                        src={file.s3_url}
+                        src={file.url}
                         alt={file.filename}
                         className="w-10 h-10 object-cover rounded"
                       />
                     ) : (
                       <div className="w-10 h-10 bg-gray-100 rounded flex items-center justify-center">
-                        {getFileIcon(file.mime_type)}
+                        {getFileIcon(file.mimeType)}
                       </div>
                     )}
                   </div>
@@ -339,15 +312,16 @@ export function FileUploadWidget({
                       {file.filename}
                     </p>
                     <p className="text-xs text-gray-500">
-                      {formatFileSize(file.size)}
+                      {file.size ? formatFileSize(file.size) : "Unknown size"}
                     </p>
                   </div>
 
                   {!disabled && (
                     <Button
+                      type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => removeFile(file.id)}
+                      onClick={() => removeFile(file.url)}
                       className="text-red-500 hover:text-red-700"
                     >
                       <X className="w-4 h-4" />

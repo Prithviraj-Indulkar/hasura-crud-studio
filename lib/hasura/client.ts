@@ -1,21 +1,60 @@
 import { GraphQLClient } from "graphql-request";
 import { requestCache } from "@/lib/cache/RequestCache";
 
+async function customFetch(
+  input: string | URL | Request,
+  init?: RequestInit
+): Promise<Response> {
+  const response = await fetch(input, init);
+
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+
+  const originalData = await response.json();
+
+  // Transform the response structure
+  let transformedData;
+  if (originalData.payload && originalData.payload.data !== undefined) {
+    transformedData = {
+      data: originalData.payload.data,
+      // Preserve errors if they exist
+      ...(originalData.payload.errors && {
+        errors: originalData.payload.errors,
+      }),
+    };
+  } else {
+    // If structure is already correct, pass through
+    transformedData = originalData;
+  }
+
+  // Create a new Response object with transformed data
+  return new Response(JSON.stringify(transformedData), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
 // Admin client for schema management (server-side only)
 export class HasuraAdminClient {
   private client: GraphQLClient;
 
   constructor() {
-    const endpoint = process.env.HASURA_GRAPHQL_ENDPOINT;
-    const adminSecret = process.env.HASURA_ADMIN_SECRET;
+    const endpoint = `${process.env.ADMIN_API_ENDPOINT}/v1/studio/graphql`;
 
     if (!endpoint) {
       throw new Error("Missing Hasura configuration in environment variables");
     }
+    const token = process.env.HASURA_TOKEN;
+    if (!token) {
+      throw new Error("Missing Hasura token in environment variables");
+    }
 
     this.client = new GraphQLClient(endpoint, {
+      fetch: customFetch,
       headers: {
-        // "x-hasura-admin-secret": adminSecret,
+        authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
     });

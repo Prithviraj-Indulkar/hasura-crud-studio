@@ -62,7 +62,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
     // Also update the form context with correct path
     // For one-to-one relationships, don't use array indexing
     const fieldPath =
-      itemIndex !== null
+      itemIndex !== undefined && itemIndex !== null
         ? `${fieldName}.${itemIndex}.${field}`
         : `${fieldName}.${field}`;
 
@@ -76,7 +76,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
   const renderField = (field: Field) => {
     // For one-to-one relationships, don't use array indexing
     const fieldKey =
-      itemIndex !== null
+      itemIndex !== undefined && itemIndex !== null
         ? `${fieldName}.${itemIndex}.${field.name}`
         : `${fieldName}.${field.name}`;
     const fieldValue = item[field.name] || "";
@@ -529,9 +529,9 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
           // Render nested relationships directly using the managers
           // Construct the correct nested field path
           const nestedFieldName =
-            itemIndex !== undefined
+            itemIndex !== undefined && itemIndex !== null
               ? `${fieldName}.${itemIndex}.${relationship.name}`
-              : relationship.name;
+              : `${fieldName}.${relationship.name}`;
 
           // For nested relationships, the parentId should be the ID of the current item
           // not the original parent. This ensures proper auto-population in deeply nested forms.
