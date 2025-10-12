@@ -76,18 +76,13 @@ export function AddFolderModal({
 
   return (
     <Dialog open={true} onOpenChange={onClose}>
-      <DialogContent className="max-w-md bg-gray-900 border-gray-700 text-white">
+      <DialogContent className="max-w-md">
         <DialogHeader>
           <div className="flex items-center justify-between">
             <DialogTitle className="text-xl font-semibold">
               Add New Folder
             </DialogTitle>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onClose}
-              className="text-gray-400 hover:text-white"
-            >
+            <Button variant="ghost" size="sm" onClick={onClose}>
               <X className="w-4 h-4" />
             </Button>
           </div>
@@ -95,10 +90,7 @@ export function AddFolderModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <Label
-              htmlFor="folderName"
-              className="text-sm font-medium text-gray-300"
-            >
+            <Label htmlFor="folderName" className="text-sm font-medium">
               Folder Name *
             </Label>
             <Input
@@ -106,16 +98,13 @@ export function AddFolderModal({
               value={folderName}
               onChange={(e) => setFolderName(e.target.value)}
               placeholder="Enter folder name"
-              className="mt-1 bg-gray-800 border-gray-600 text-white"
+              className="mt-1"
               required
             />
           </div>
 
           <div>
-            <Label
-              htmlFor="parentFolder"
-              className="text-sm font-medium text-gray-300"
-            >
+            <Label htmlFor="parentFolder" className="text-sm font-medium">
               Parent Folder
             </Label>
             <Select
@@ -124,10 +113,10 @@ export function AddFolderModal({
                 setParentFolderId(value === "none" ? undefined : value)
               }
             >
-              <SelectTrigger className="mt-1 bg-gray-800 border-gray-600 text-white">
+              <SelectTrigger className="mt-1">
                 <SelectValue placeholder="Select parent folder (optional)" />
               </SelectTrigger>
-              <SelectContent className="bg-gray-800 border-gray-600">
+              <SelectContent>
                 <SelectItem value="none">No parent folder</SelectItem>
                 {folders.map((folder) => (
                   <SelectItem key={folder.id} value={folder.id}>
@@ -139,19 +128,10 @@ export function AddFolderModal({
           </div>
 
           <div className="flex justify-end space-x-3 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              className="border-gray-600 text-gray-300 hover:bg-gray-800"
-            >
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={creating || !folderName.trim()}
-              className="bg-purple-600 hover:bg-purple-700"
-            >
+            <Button type="submit" disabled={creating || !folderName.trim()}>
               {creating ? "Creating..." : "Create Folder"}
             </Button>
           </div>

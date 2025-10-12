@@ -154,37 +154,22 @@ export function AddAssetModal({
 
   return (
     <Dialog open={true} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl bg-gray-900 border-gray-700 text-white">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <div className="flex items-center justify-between">
             <DialogTitle className="text-xl font-semibold">
               Add new assets
             </DialogTitle>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onClose}
-              className="text-gray-400 hover:text-white"
-            >
+            <Button variant="ghost" size="sm" onClick={onClose}>
               <X className="w-4 h-4" />
             </Button>
           </div>
         </DialogHeader>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 bg-gray-800 border-gray-600">
-            <TabsTrigger
-              value="computer"
-              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white"
-            >
-              FROM COMPUTER
-            </TabsTrigger>
-            <TabsTrigger
-              value="url"
-              className="data-[state=active]:bg-purple-600 data-[state=active]:text-white"
-            >
-              FROM URL
-            </TabsTrigger>
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="computer">FROM COMPUTER</TabsTrigger>
+            <TabsTrigger value="url">FROM URL</TabsTrigger>
           </TabsList>
 
           <TabsContent value="computer" className="mt-6">
@@ -192,55 +177,52 @@ export function AddAssetModal({
               {...getRootProps()}
               className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
                 isDragActive
-                  ? "border-purple-400 bg-purple-900/20"
-                  : "border-gray-600 hover:border-gray-500"
+                  ? "border-primary bg-primary/10"
+                  : "border-muted-foreground/25 hover:border-muted-foreground/50"
               }`}
             >
               <input {...getInputProps()} />
 
               {uploading ? (
                 <div className="space-y-4">
-                  <div className="w-16 h-16 mx-auto bg-purple-600 rounded-full flex items-center justify-center">
-                    <Upload className="w-8 h-8 text-white" />
+                  <div className="w-16 h-16 mx-auto bg-primary rounded-full flex items-center justify-center">
+                    <Upload className="w-8 h-8 text-primary-foreground" />
                   </div>
                   <div>
                     <p className="text-lg font-medium">Uploading...</p>
-                    <div className="w-full bg-gray-700 rounded-full h-2 mt-2">
+                    <div className="w-full bg-muted rounded-full h-2 mt-2">
                       <div
-                        className="bg-purple-600 h-2 rounded-full transition-all duration-300"
+                        className="bg-primary h-2 rounded-full transition-all duration-300"
                         style={{ width: `${uploadProgress}%` }}
                       />
                     </div>
-                    <p className="text-sm text-gray-400 mt-2">
+                    <p className="text-sm text-muted-foreground mt-2">
                       {uploadProgress}%
                     </p>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="w-16 h-16 mx-auto bg-gray-700 rounded-full flex items-center justify-center">
-                    <Upload className="w-8 h-8 text-gray-400" />
+                  <div className="w-16 h-16 mx-auto bg-muted rounded-full flex items-center justify-center">
+                    <Upload className="w-8 h-8 text-muted-foreground" />
                   </div>
                   <div>
                     <p className="text-lg font-medium">
                       {isDragActive ? "Drop files here" : "Drag & Drop here or"}
                     </p>
-                    <Button
-                      className="mt-4 bg-purple-600 hover:bg-purple-700"
-                      disabled={uploading}
-                    >
+                    <Button className="mt-4" disabled={uploading}>
                       Browse files
                     </Button>
                   </div>
-                  <p className="text-sm text-gray-400">
+                  <p className="text-sm text-muted-foreground">
                     Supported formats: JPG, PNG, GIF, PDF, DOC, MP4, MP3
                   </p>
                 </div>
               )}
             </div>
 
-            <div className="mt-4 p-3 bg-gray-800 rounded border border-gray-600">
-              <p className="text-sm text-gray-400">No file chosen</p>
+            <div className="mt-4 p-3 bg-muted rounded border">
+              <p className="text-sm text-muted-foreground">No file chosen</p>
             </div>
           </TabsContent>
 
@@ -255,14 +237,13 @@ export function AddAssetModal({
                   placeholder="https://example.com/file.pdf"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
-                  className="bg-gray-800 border-gray-600 text-white placeholder-gray-400"
                 />
               </div>
 
               <Button
                 onClick={handleUrlUpload}
                 disabled={!urlInput.trim() || uploading}
-                className="w-full bg-purple-600 hover:bg-purple-700"
+                className="w-full"
               >
                 {uploading ? "Uploading..." : "Upload from URL"}
               </Button>
@@ -270,12 +251,8 @@ export function AddAssetModal({
           </TabsContent>
         </Tabs>
 
-        <div className="flex justify-end space-x-3 mt-6 pt-4 border-t border-gray-700">
-          <Button
-            variant="outline"
-            onClick={onClose}
-            className="border-gray-600 text-gray-300 hover:bg-gray-800"
-          >
+        <div className="flex justify-end space-x-3 mt-6 pt-4 border-t">
+          <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
         </div>

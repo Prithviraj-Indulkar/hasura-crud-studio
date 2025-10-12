@@ -167,18 +167,17 @@ export default function MediaLibraryPage() {
 
   return (
     <AdminLayout>
-      <div className="min-h-screen bg-gray-900 text-white">
-        {/* Header */}
-        <div className="bg-gray-800 border-b border-gray-700 px-6 py-4">
+      <div className="min-h-screen bg-muted p-8">
+        <div className="max-w-7xl mx-auto space-y-6">
+          {/* Header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
-              <h1 className="text-2xl font-bold">Media Library</h1>
+              <h1 className="text-3xl font-bold">Media Library</h1>
               {selectedFolder && (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   onClick={() => handleFolderClick(null)}
-                  className="text-gray-400 hover:text-white"
                 >
                   <ChevronLeft className="w-4 h-4 mr-1" />
                   Back to All
@@ -189,299 +188,287 @@ export default function MediaLibraryPage() {
             <div className="flex items-center space-x-3">
               <Button
                 onClick={() => setShowAddModal(true)}
-                className="bg-blue-600 hover:bg-blue-700"
+                className="flex items-center space-x-2"
               >
-                <Plus className="w-4 h-4 mr-2" />
-                Add new assets
+                <Plus className="w-4 h-4" />
+                <span>Add new assets</span>
               </Button>
 
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => setShowAddFolderModal(true)}
-                className="text-gray-400 hover:text-white"
               >
                 <Plus className="w-4 h-4 mr-2" />
                 Add new folder
               </Button>
 
               <div className="flex items-center space-x-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-gray-400 hover:text-white"
-                >
+                <Button variant="outline" size="sm">
                   <Settings className="w-4 h-4" />
                 </Button>
 
                 <Button
-                  variant="ghost"
+                  variant={viewMode === "list" ? "default" : "outline"}
                   size="sm"
                   onClick={() => setViewMode("list")}
-                  className={`${
-                    viewMode === "list" ? "text-blue-400" : "text-gray-400"
-                  } hover:text-white`}
                 >
                   <List className="w-4 h-4" />
                 </Button>
 
                 <Button
-                  variant="ghost"
+                  variant={viewMode === "grid" ? "default" : "outline"}
                   size="sm"
                   onClick={() => setViewMode("grid")}
-                  className={`${
-                    viewMode === "grid" ? "text-blue-400" : "text-gray-400"
-                  } hover:text-white`}
                 >
                   <Grid3X3 className="w-4 h-4" />
                 </Button>
 
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-gray-400 hover:text-white"
-                >
+                <Button variant="outline" size="sm">
                   <Search className="w-4 h-4" />
                 </Button>
               </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex">
-          {/* Sidebar */}
-          <div className="w-64 bg-gray-800 border-r border-gray-700 min-h-screen">
-            <div className="p-4">
-              <h2 className="text-lg font-semibold mb-4">
-                Folders ({folders.length})
-              </h2>
-              <div className="space-y-2">
-                <div
-                  className={`flex items-center space-x-2 p-2 rounded cursor-pointer ${
-                    !selectedFolder
-                      ? "bg-blue-600 text-white"
-                      : "hover:bg-gray-700"
-                  }`}
-                  onClick={() => handleFolderClick(null)}
-                >
-                  <Folder className="w-4 h-4" />
-                  <span>All Assets</span>
-                </div>
-                {folders.map((folder) => (
-                  <div
-                    key={folder.id}
-                    className={`flex items-center space-x-2 p-2 rounded cursor-pointer ${
-                      selectedFolder === folder.id
-                        ? "bg-blue-600 text-white"
-                        : "hover:bg-gray-700"
-                    }`}
-                    onClick={() => handleFolderClick(folder.id)}
-                  >
-                    <Folder className="w-4 h-4" />
-                    <span className="flex-1">{folder.name}</span>
-                    <Badge variant="secondary" className="text-xs">
-                      {/* TODO: Get actual asset count */}0
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Main Content */}
-          <div className="flex-1 bg-gray-900">
-            <div className="p-6">
-              {/* Search and Filters */}
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center space-x-4">
-                  <Input
-                    placeholder="Search assets..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-64 bg-gray-800 border-gray-600 text-white placeholder-gray-400"
-                  />
-                  <select className="bg-gray-800 border border-gray-600 text-white rounded px-3 py-2">
-                    <option>Most recent uploads</option>
-                    <option>Name A-Z</option>
-                    <option>Name Z-A</option>
-                    <option>Size</option>
-                  </select>
-                  <Button
-                    variant="outline"
-                    className="border-gray-600 text-gray-300"
-                  >
-                    Filters
-                  </Button>
-                </div>
-
-                {selectedItems.length > 0 && (
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm text-gray-400">
-                      {selectedItems.length} selected
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleDeleteSelected}
-                      className="border-red-600 text-red-400 hover:bg-red-600 hover:text-white"
+          <div className="grid grid-cols-12 gap-6">
+            {/* Sidebar */}
+            <div className="col-span-3">
+              <Card>
+                <CardContent className="p-4">
+                  <h2 className="text-lg font-semibold mb-4">
+                    Folders ({folders.length})
+                  </h2>
+                  <div className="space-y-2">
+                    <div
+                      className={`flex items-center space-x-2 p-2 rounded cursor-pointer transition-colors ${
+                        !selectedFolder
+                          ? "bg-primary text-primary-foreground"
+                          : "hover:bg-muted"
+                      }`}
+                      onClick={() => handleFolderClick(null)}
                     >
-                      <Trash2 className="w-4 h-4 mr-1" />
-                      Delete
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              {/* Content */}
-              <div className="space-y-6">
-                {/* Folders Section */}
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-semibold">
-                      Folders ({folders.length})
-                    </h3>
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="checkbox"
-                        checked={selectedItems.length === folders.length}
-                        onChange={handleSelectAll}
-                        className="rounded border-gray-600 bg-gray-800"
-                      />
-                      <span className="text-sm text-gray-400">Select all</span>
+                      <Folder className="w-4 h-4" />
+                      <span>All Assets</span>
                     </div>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-4">
-                    {folders.slice(0, 8).map((folder) => (
-                      <Card
+                    {folders.map((folder) => (
+                      <div
                         key={folder.id}
-                        className="bg-gray-800 border-gray-700 hover:border-gray-600 cursor-pointer"
+                        className={`flex items-center space-x-2 p-2 rounded cursor-pointer transition-colors ${
+                          selectedFolder === folder.id
+                            ? "bg-primary text-primary-foreground"
+                            : "hover:bg-muted"
+                        }`}
+                        onClick={() => handleFolderClick(folder.id)}
                       >
-                        <CardContent className="p-4">
-                          <div className="flex items-center space-x-3">
-                            <input
-                              type="checkbox"
-                              checked={selectedItems.includes(folder.id)}
-                              onChange={() => handleItemSelect(folder.id)}
-                              className="rounded border-gray-600 bg-gray-800"
-                            />
-                            <Folder className="w-8 h-8 text-blue-400" />
-                            <div className="flex-1">
-                              <h4 className="font-medium">{folder.name}</h4>
-                              <p className="text-sm text-gray-400">
-                                0 folder, 0 assets
-                              </p>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
+                        <Folder className="w-4 h-4" />
+                        <span className="flex-1">{folder.name}</span>
+                        <Badge variant="secondary" className="text-xs">
+                          {/* TODO: Get actual asset count */}0
+                        </Badge>
+                      </div>
                     ))}
                   </div>
-                </div>
+                </CardContent>
+              </Card>
+            </div>
 
-                {/* Assets Section */}
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-semibold">
-                      Assets ({mediaItems.length})
-                    </h3>
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="checkbox"
-                        checked={selectedItems.length === mediaItems.length}
-                        onChange={handleSelectAll}
-                        className="rounded border-gray-600 bg-gray-800"
+            {/* Main Content */}
+            <div className="col-span-9">
+              <Card>
+                <CardContent className="p-6">
+                  {/* Search and Filters */}
+                  <div className="flex items-center justify-between mb-6">
+                    <div className="flex items-center space-x-4">
+                      <Input
+                        placeholder="Search assets..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-64"
                       />
-                      <span className="text-sm text-gray-400">Select all</span>
+                      <select className="border rounded px-3 py-2">
+                        <option>Most recent uploads</option>
+                        <option>Name A-Z</option>
+                        <option>Name Z-A</option>
+                        <option>Size</option>
+                      </select>
+                      <Button variant="outline">Filters</Button>
                     </div>
+
+                    {selectedItems.length > 0 && (
+                      <div className="flex items-center space-x-2">
+                        <span className="text-sm text-muted-foreground">
+                          {selectedItems.length} selected
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleDeleteSelected}
+                          className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                        >
+                          <Trash2 className="w-4 h-4 mr-1" />
+                          Delete
+                        </Button>
+                      </div>
+                    )}
                   </div>
 
-                  {loading ? (
-                    <div className="flex items-center justify-center py-12">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400"></div>
-                    </div>
-                  ) : (
-                    <div
-                      className={`grid gap-4 ${
-                        viewMode === "grid"
-                          ? "grid-cols-2 md:grid-cols-4 lg:grid-cols-6"
-                          : "grid-cols-1"
-                      }`}
-                    >
-                      {mediaItems.map((item) => (
-                        <Card
-                          key={item.id}
-                          className="bg-gray-800 border-gray-700 hover:border-gray-600 cursor-pointer group"
-                          onClick={() => setSelectedMedia(item)}
-                        >
-                          <CardContent className="p-4">
-                            <div className="relative">
-                              <input
-                                type="checkbox"
-                                checked={selectedItems.includes(item.id)}
-                                onChange={(e) => {
-                                  e.stopPropagation();
-                                  handleItemSelect(item.id);
-                                }}
-                                className="absolute top-2 left-2 z-10 rounded border-gray-600 bg-gray-800"
-                              />
+                  {/* Content */}
+                  <div className="space-y-6">
+                    {/* Folders Section */}
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-lg font-semibold">
+                          Folders ({folders.length})
+                        </h3>
+                        <div className="flex items-center space-x-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedItems.length === folders.length}
+                            onChange={handleSelectAll}
+                            className="rounded"
+                          />
+                          <span className="text-sm text-muted-foreground">
+                            Select all
+                          </span>
+                        </div>
+                      </div>
 
-                              {item.mime_type.startsWith("image/") ? (
-                                <img
-                                  src={item.s3_url}
-                                  alt={item.filename}
-                                  className="w-full h-32 object-cover rounded"
+                      <div className="grid grid-cols-4 gap-4">
+                        {folders.slice(0, 8).map((folder) => (
+                          <Card
+                            key={folder.id}
+                            className="hover:shadow-md cursor-pointer transition-shadow"
+                          >
+                            <CardContent className="p-4">
+                              <div className="flex items-center space-x-3">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedItems.includes(folder.id)}
+                                  onChange={() => handleItemSelect(folder.id)}
+                                  className="rounded"
                                 />
-                              ) : (
-                                <div className="w-full h-32 bg-gray-700 rounded flex items-center justify-center">
-                                  {getFileIcon(item.mime_type)}
+                                <Folder className="w-8 h-8 text-primary" />
+                                <div className="flex-1">
+                                  <h4 className="font-medium">{folder.name}</h4>
+                                  <p className="text-sm text-muted-foreground">
+                                    0 folder, 0 assets
+                                  </p>
                                 </div>
-                              )}
-
-                              <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="h-8 w-8 p-0 bg-gray-800"
-                                    >
-                                      <MoreHorizontal className="w-4 h-4" />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent className="bg-gray-800 border-gray-600">
-                                    <DropdownMenuItem className="text-gray-300 hover:bg-gray-700">
-                                      <Download className="w-4 h-4 mr-2" />
-                                      Download
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem className="text-gray-300 hover:bg-gray-700">
-                                      <LinkIcon className="w-4 h-4 mr-2" />
-                                      Copy URL
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem className="text-red-400 hover:bg-red-900">
-                                      <Trash2 className="w-4 h-4 mr-2" />
-                                      Delete
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
                               </div>
-                            </div>
-
-                            <div className="mt-3">
-                              <h4 className="font-medium text-sm truncate">
-                                {item.filename}
-                              </h4>
-                              <p className="text-xs text-gray-400">
-                                {formatFileSize(item.size)}
-                              </p>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      ))}
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </div>
                     </div>
-                  )}
-                </div>
-              </div>
+
+                    {/* Assets Section */}
+                    <div>
+                      <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-lg font-semibold">
+                          Assets ({mediaItems.length})
+                        </h3>
+                        <div className="flex items-center space-x-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedItems.length === mediaItems.length}
+                            onChange={handleSelectAll}
+                            className="rounded"
+                          />
+                          <span className="text-sm text-muted-foreground">
+                            Select all
+                          </span>
+                        </div>
+                      </div>
+
+                      {loading ? (
+                        <div className="flex items-center justify-center py-12">
+                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`grid gap-4 ${
+                            viewMode === "grid"
+                              ? "grid-cols-2 md:grid-cols-4 lg:grid-cols-6"
+                              : "grid-cols-1"
+                          }`}
+                        >
+                          {mediaItems.map((item) => (
+                            <Card
+                              key={item.id}
+                              className="hover:shadow-md cursor-pointer group transition-shadow"
+                              onClick={() => setSelectedMedia(item)}
+                            >
+                              <CardContent className="p-4">
+                                <div className="relative">
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedItems.includes(item.id)}
+                                    onChange={(e) => {
+                                      e.stopPropagation();
+                                      handleItemSelect(item.id);
+                                    }}
+                                    className="absolute top-2 left-2 z-10 rounded"
+                                  />
+
+                                  {item.mime_type.startsWith("image/") ? (
+                                    <img
+                                      src={item.s3_url}
+                                      alt={item.filename}
+                                      className="w-full h-32 object-cover rounded"
+                                    />
+                                  ) : (
+                                    <div className="w-full h-32 bg-muted rounded flex items-center justify-center">
+                                      {getFileIcon(item.mime_type)}
+                                    </div>
+                                  )}
+
+                                  <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-8 w-8 p-0"
+                                        >
+                                          <MoreHorizontal className="w-4 h-4" />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent>
+                                        <DropdownMenuItem>
+                                          <Download className="w-4 h-4 mr-2" />
+                                          Download
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem>
+                                          <LinkIcon className="w-4 h-4 mr-2" />
+                                          Copy URL
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem className="text-destructive">
+                                          <Trash2 className="w-4 h-4 mr-2" />
+                                          Delete
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                  </div>
+                                </div>
+
+                                <div className="mt-3">
+                                  <h4 className="font-medium text-sm truncate">
+                                    {item.filename}
+                                  </h4>
+                                  <p className="text-xs text-muted-foreground">
+                                    {formatFileSize(item.size)}
+                                  </p>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             </div>
           </div>
         </div>
