@@ -1,4 +1,4 @@
-import { Schema, Field, Relationship, ForeignKey } from "./types";
+import { Schema, Field, Relationship, ForeignKey, PreviewUrlConfig } from "./types";
 import { SchemaManager } from "./SchemaManager";
 import { gql } from "@apollo/client";
 
@@ -12,6 +12,7 @@ export interface FormConfig {
   layout: any;
   initialData: any;
   relatedSchemas?: Record<string, Schema>;
+  previewUrl?: PreviewUrlConfig;
 }
 
 export interface FieldConfig {
@@ -218,6 +219,7 @@ export class FormGenerator {
           )
         : this.getDefaultValues(schema.schema_definition.fields, contextData),
       relatedSchemas: schemaWithRelated?.relatedSchemas || {},
+      previewUrl: schema.schema_definition.table?.preview_url,
     };
 
     return formConfig;

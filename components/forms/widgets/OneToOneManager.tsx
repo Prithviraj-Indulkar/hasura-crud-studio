@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useFormContext } from "react-hook-form";
 import {
   Plus,
@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { RelationshipConfig } from "@/lib/schema/FormGenerator";
 import { DynamicFieldRenderer } from "./DynamicFieldRenderer";
 import { Field, Schema } from "@/lib/schema/types";
+import { relationshipDisplayCache } from "@/lib/cache/RelationshipDisplayCache";
 
 interface OneToOneManagerProps {
   relationship: RelationshipConfig;
@@ -31,9 +32,59 @@ export const OneToOneManager: React.FC<OneToOneManagerProps> = ({
   parentId,
   relatedSchemas = {},
 }) => {
-  const { watch, setValue } = useFormContext();
+  const { watch, setValue, formState } = useFormContext();
   const item = watch(fieldName) || null;
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [displayValue, setDisplayValue] = useState<string>("");
+  const [hasChanges, setHasChanges] = useState(false);
+  const [initialItem, setInitialItem] = useState<any>(null);
+
+  // Track initial item state for change detection
+  useEffect(() => {
+    if (item && !initialItem) {
+      setInitialItem(JSON.parse(JSON.stringify(item)));
+    }
+  }, [item, initialItem]);
+
+  // Detect changes by comparing current item with initial item
+  useEffect(() => {
+    if (item && initialItem) {
+      const hasItemChanges = JSON.stringify(item) !== JSON.stringify(initialItem);
+      setHasChanges(hasItemChanges);
+    } else {
+      setHasChanges(false);
+    }
+  }, [item, initialItem]);
+
+  // Reset changes when form is successfully submitted
+  useEffect(() => {
+    if (formState.isSubmitSuccessful && !formState.isSubmitting) {
+      // Form was successfully submitted, reset the initial state
+      if (item) {
+        setInitialItem(JSON.parse(JSON.stringify(item)));
+      }
+      setHasChanges(false);
+    }
+  }, [formState.isSubmitSuccessful, formState.isSubmitting, item]);
+
+  // Load display value for the item
+  useEffect(() => {
+    const loadDisplayValue = async () => {
+      if (item) {
+        try {
+          const value = await getDisplayValue(item);
+          setDisplayValue(value);
+        } catch (error) {
+          console.error("Failed to load display value for item:", error);
+          setDisplayValue(item.id || "Item");
+        }
+      } else {
+        setDisplayValue("");
+      }
+    };
+
+    loadDisplayValue();
+  }, [item, relatedSchema, relationship]);
 
   const addItem = async () => {
     const newItem = await createEmptyItem(relatedSchema, parentId);
@@ -42,6 +93,9 @@ export const OneToOneManager: React.FC<OneToOneManagerProps> = ({
       shouldTouch: true,
       shouldValidate: true,
     });
+    // Reset initial item state for new item
+    setInitialItem(JSON.parse(JSON.stringify(newItem)));
+    setHasChanges(false);
   };
 
   const updateItem = (updatedItem: any) => {
@@ -81,16 +135,18 @@ export const OneToOneManager: React.FC<OneToOneManagerProps> = ({
     return emptyItem;
   };
 
-  const getDisplayValue = (item: Record<string, any>) => {
+  const getDisplayValue = async (item: Record<string, any>) => {
     // Try to find a suitable display field
     const displayField =
       relationship.displayField ||
+      relatedSchema?.schema_definition?.table?.display_field ||
       relatedSchema?.schema_definition?.fields?.find(
         (f: Field) => f.name === relationship.sourceField
       )?.ui_config?.display_field ||
       relationship.sourceField ||
       "name";
 
+    // Handle dot notation for nested fields
     if (displayField.includes(".")) {
       const key_list = displayField.split(".");
       let value = item;
@@ -101,6 +157,33 @@ export const OneToOneManager: React.FC<OneToOneManagerProps> = ({
         value = value[key];
       }
       return value;
+    }
+
+    // Check if the display field is a relationship select
+    const displayFieldDef = relatedSchema?.schema_definition?.fields?.find(
+      (f: Field) => f.name === displayField
+    );
+
+    if (displayFieldDef?.ui_config?.widget === "relationship_select" &&
+        displayFieldDef?.foreign_key &&
+        item[displayField]) {
+
+      // Use the global cache to get the display value
+      const tableName = displayFieldDef.foreign_key.hasura_table;
+      const relationshipDisplayField = displayFieldDef.ui_config.display_field || "name";
+
+      try {
+        const displayValue = await relationshipDisplayCache.getDisplayValue(
+          tableName,
+          item[displayField],
+          relationshipDisplayField,
+          displayFieldDef.foreign_key.column
+        );
+        return displayValue;
+      } catch (error) {
+        console.error("Failed to fetch relationship display value:", error);
+        // Fall through to show the ID as fallback
+      }
     }
 
     if (item[displayField]) {
@@ -121,7 +204,7 @@ export const OneToOneManager: React.FC<OneToOneManagerProps> = ({
   };
 
   return (
-    <Card className={`border-l-4 border-l-green-500 ${className}`}>
+    <Card className={`border-l-4 ${hasChanges ? 'border-l-orange-500' : 'border-l-green-500'} ${className}`}>
       <CardContent className="p-0">
         {/* Header */}
         <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800">
@@ -189,7 +272,7 @@ export const OneToOneManager: React.FC<OneToOneManagerProps> = ({
                       <span className="text-white text-xs font-bold">1</span>
                     </div>
                     <span className="text-sm font-medium">
-                      {getDisplayValue(item)}
+                      {displayValue || item.id || "Item"}
                     </span>
                   </div>
                 </div>

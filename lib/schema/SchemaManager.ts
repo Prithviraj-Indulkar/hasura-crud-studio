@@ -20,7 +20,7 @@ export class SchemaManager {
     version: string = "latest",
     includeRelated: boolean = false
   ): Promise<Schema | null> {
-    const cacheKey = `schema:${name}:${version}`;
+    const cacheKey = `schema:${name}:${version}:${includeRelated ? 'with-related' : 'no-related'}`;
 
     // Check cache first
     let schema = await this.cache.get<Schema>(cacheKey);
@@ -147,15 +147,11 @@ export class SchemaManager {
         visited.add(targetComponent);
 
         // Recursively fetch nested relationships
-        if (
-          relatedSchema.relationships &&
-          relatedSchema.relationships.length > 0
-        ) {
-          const nestedRelatedSchemas =
-            await this.fetchRelatedSchemasRecursively(
-              relatedSchema.relationships,
-              visited
-            );
+        if (relatedSchema.relationships && relatedSchema.relationships.length > 0) {
+          const nestedRelatedSchemas = await this.fetchRelatedSchemasRecursively(
+            relatedSchema.relationships,
+            visited
+          );
 
           // Merge nested related schemas
           Object.assign(relatedSchemas, nestedRelatedSchemas);

@@ -57,12 +57,12 @@ export function MediaDetailsModal({
 
   const getFileIcon = (mimeType: string) => {
     if (mimeType.startsWith("image/"))
-      return <FileText className="w-8 h-8 text-primary" />;
+      return <FileText className="w-8 h-8 text-orange-400" />;
     if (mimeType.startsWith("video/"))
-      return <FileText className="w-8 h-8 text-primary" />;
+      return <FileText className="w-8 h-8 text-blue-400" />;
     if (mimeType.startsWith("audio/"))
-      return <FileText className="w-8 h-8 text-primary" />;
-    return <FileText className="w-8 h-8 text-muted-foreground" />;
+      return <FileText className="w-8 h-8 text-green-400" />;
+    return <FileText className="w-8 h-8 text-gray-400" />;
   };
 
   const handleSave = async () => {
@@ -130,11 +130,16 @@ export function MediaDetailsModal({
 
   return (
     <Dialog open={true} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-4xl bg-gray-900 border-gray-700 text-white">
         <DialogHeader>
           <div className="flex items-center justify-between">
             <DialogTitle className="text-xl font-semibold">Details</DialogTitle>
-            <Button variant="ghost" size="sm" onClick={onClose}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onClose}
+              className="text-gray-400 hover:text-white"
+            >
               <X className="w-4 h-4" />
             </Button>
           </div>
@@ -146,23 +151,33 @@ export function MediaDetailsModal({
             {/* Action Buttons */}
             <div className="flex space-x-2">
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={handleDelete}
-                className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                className="text-red-400 hover:text-red-300 hover:bg-red-900/20"
               >
                 <Trash2 className="w-4 h-4" />
               </Button>
-              <Button variant="outline" size="sm" onClick={handleDownload}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleDownload}
+                className="text-gray-400 hover:text-white"
+              >
                 <Download className="w-4 h-4" />
               </Button>
-              <Button variant="outline" size="sm" onClick={handleCopyUrl}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleCopyUrl}
+                className="text-gray-400 hover:text-white"
+              >
                 <LinkIcon className="w-4 h-4" />
               </Button>
             </div>
 
             {/* File Preview */}
-            <div className="bg-background border rounded-lg p-8 flex items-center justify-center min-h-[300px]">
+            <div className="bg-white rounded-lg p-8 flex items-center justify-center min-h-[300px]">
               {media.mime_type.startsWith("image/") ? (
                 <img
                   src={media.s3_url}
@@ -172,9 +187,7 @@ export function MediaDetailsModal({
               ) : (
                 <div className="text-center">
                   {getFileIcon(media.mime_type)}
-                  <p className="text-muted-foreground mt-2 text-sm">
-                    {media.filename}
-                  </p>
+                  <p className="text-gray-600 mt-2 text-sm">{media.filename}</p>
                 </div>
               )}
             </div>
@@ -185,17 +198,17 @@ export function MediaDetailsModal({
             {/* Static Metadata */}
             <div className="space-y-4">
               <div>
-                <Label className="text-sm font-medium text-muted-foreground">
+                <Label className="text-sm font-medium text-gray-300">
                   SIZE
                 </Label>
-                <p className="font-medium">{formatFileSize(media.size)}</p>
+                <p className="text-white">{formatFileSize(media.size)}</p>
               </div>
 
               <div>
-                <Label className="text-sm font-medium text-muted-foreground">
+                <Label className="text-sm font-medium text-gray-300">
                   DIMENSIONS
                 </Label>
-                <p className="font-medium">
+                <p className="text-white">
                   {media.width && media.height
                     ? `${media.width} × ${media.height}`
                     : "—"}
@@ -203,31 +216,34 @@ export function MediaDetailsModal({
               </div>
 
               <div>
-                <Label className="text-sm font-medium text-muted-foreground">
+                <Label className="text-sm font-medium text-gray-300">
                   DATE
                 </Label>
-                <p className="font-medium">{formatDate(media.created_at)}</p>
+                <p className="text-white">{formatDate(media.created_at)}</p>
               </div>
 
               <div>
-                <Label className="text-sm font-medium text-muted-foreground">
+                <Label className="text-sm font-medium text-gray-300">
                   EXTENSION
                 </Label>
-                <p className="font-medium">{media.file_extension}</p>
+                <p className="text-white">{media.file_extension}</p>
               </div>
 
               <div>
-                <Label className="text-sm font-medium text-muted-foreground">
+                <Label className="text-sm font-medium text-gray-300">
                   ASSET ID
                 </Label>
-                <p className="font-medium">{media.id}</p>
+                <p className="text-white">{media.id}</p>
               </div>
             </div>
 
             {/* Editable Fields */}
             <div className="space-y-4">
               <div>
-                <Label htmlFor="filename" className="text-sm font-medium">
+                <Label
+                  htmlFor="filename"
+                  className="text-sm font-medium text-gray-300"
+                >
                   File name
                 </Label>
                 <Input
@@ -239,12 +255,15 @@ export function MediaDetailsModal({
                       filename: e.target.value,
                     }))
                   }
-                  className="mt-1"
+                  className="mt-1 bg-gray-800 border-gray-600 text-white"
                 />
               </div>
 
               <div>
-                <Label htmlFor="alt-text" className="text-sm font-medium">
+                <Label
+                  htmlFor="alt-text"
+                  className="text-sm font-medium text-gray-300"
+                >
                   Alternative text
                 </Label>
                 <Input
@@ -256,13 +275,16 @@ export function MediaDetailsModal({
                       alternative_text: e.target.value,
                     }))
                   }
-                  className="mt-1"
+                  className="mt-1 bg-gray-800 border-gray-600 text-white"
                   placeholder="This text will be displayed if the asset can't be shown."
                 />
               </div>
 
               <div>
-                <Label htmlFor="caption" className="text-sm font-medium">
+                <Label
+                  htmlFor="caption"
+                  className="text-sm font-medium text-gray-300"
+                >
                   Caption
                 </Label>
                 <Input
@@ -274,12 +296,15 @@ export function MediaDetailsModal({
                       caption: e.target.value,
                     }))
                   }
-                  className="mt-1"
+                  className="mt-1 bg-gray-800 border-gray-600 text-white"
                 />
               </div>
 
               <div>
-                <Label htmlFor="location" className="text-sm font-medium">
+                <Label
+                  htmlFor="location"
+                  className="text-sm font-medium text-gray-300"
+                >
                   Location
                 </Label>
                 <Select
@@ -288,10 +313,10 @@ export function MediaDetailsModal({
                     setFormData((prev) => ({ ...prev, location: value }))
                   }
                 >
-                  <SelectTrigger className="mt-1">
+                  <SelectTrigger className="mt-1 bg-gray-800 border-gray-600 text-white">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="bg-gray-800 border-gray-600">
                     <SelectItem value="Media Library">Media Library</SelectItem>
                     <SelectItem value="Documents">Documents</SelectItem>
                     <SelectItem value="Images">Images</SelectItem>
@@ -303,12 +328,25 @@ export function MediaDetailsModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex justify-end space-x-3 pt-6 border-t">
-          <Button variant="outline" onClick={onClose}>
+        <div className="flex justify-end space-x-3 pt-6 border-t border-gray-700">
+          <Button
+            variant="outline"
+            onClick={onClose}
+            className="border-gray-600 text-gray-300 hover:bg-gray-800"
+          >
             Cancel
           </Button>
-          <Button variant="outline">Replace Media</Button>
-          <Button onClick={handleSave} disabled={saving}>
+          <Button
+            variant="outline"
+            className="border-blue-600 text-blue-400 hover:bg-blue-600 hover:text-white"
+          >
+            Replace Media
+          </Button>
+          <Button
+            onClick={handleSave}
+            disabled={saving}
+            className="bg-purple-600 hover:bg-purple-700"
+          >
             {saving ? "Saving..." : "Finish"}
           </Button>
         </div>

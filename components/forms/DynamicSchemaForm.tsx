@@ -68,7 +68,7 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
   useEffect(() => {
     if (!formConfig) return;
 
-    const subscription = watch((value, { name, type }) => {
+    const subscription = watch((_, { name, type }) => {
       if (type === "change" && name && !isProcessing) {
         setHasChanges(true);
       }
@@ -112,6 +112,182 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
     }
   };
 
+  // Helper method to separate main object data from nested relationships
+  const separateMainDataFromNestedRelationships = async (
+    item: any,
+    schema: Schema
+  ): Promise<{ mainObjectData: any; nestedRelationships: Record<string, any> }> => {
+    const mainObjectData = { ...item };
+    const nestedRelationships: Record<string, any> = {};
+
+    // Remove nested relationship fields from main data
+    if (schema.relationships) {
+      for (const relationship of schema.relationships) {
+        if (mainObjectData[relationship.name] !== undefined) {
+          // Treat both one-to-many (arrays) and one-to-one (objects) as nested relationships
+          if (relationship.type === 'one-to-many' && Array.isArray(mainObjectData[relationship.name])) {
+            nestedRelationships[relationship.name] = mainObjectData[relationship.name];
+            delete mainObjectData[relationship.name];
+          }
+          // For one-to-one relationships, treat as nested relationship if it's an object
+          else if (relationship.type === 'one-to-one' && typeof mainObjectData[relationship.name] === 'object' && mainObjectData[relationship.name] !== null) {
+            nestedRelationships[relationship.name] = mainObjectData[relationship.name];
+            delete mainObjectData[relationship.name];
+          }
+          // For many-to-one relationships, just remove the populated object but keep the foreign key
+          else if (relationship.type === 'many-to-one' && typeof mainObjectData[relationship.name] === 'object') {
+            // Remove the populated relationship object, but keep the foreign key field
+            delete mainObjectData[relationship.name];
+            // The foreign key field (like feature_id) should already be in mainObjectData
+          }
+        }
+      }
+    }
+
+    return { mainObjectData, nestedRelationships };
+  };
+
+  // Helper method to process nested relationship changes
+  const processNestedRelationshipChanges = async (
+    parentId: string,
+    nestedRelationships: Record<string, any>,
+    parentSchema: Schema,
+    formConfig: FormConfig,
+    originalParentData: any
+  ): Promise<void> => {
+    if (!parentSchema.relationships) return;
+
+    for (const relationship of parentSchema.relationships) {
+      const relationshipData = nestedRelationships[relationship.name];
+      if (!relationshipData) continue;
+
+      // Process one-to-many (arrays) and one-to-one (objects) relationships in nested processing
+      // Many-to-one foreign keys are handled in the main object update
+      if (relationship.type === 'many-to-one') {
+        continue;
+      }
+
+      // Handle both one-to-many (arrays) and one-to-one (objects)
+      if (relationship.type === 'one-to-many' && !Array.isArray(relationshipData)) {
+        continue;
+      }
+
+      if (relationship.type === 'one-to-one' && (Array.isArray(relationshipData) || relationshipData === null || relationshipData === undefined)) {
+        continue;
+      }
+
+      const relatedSchema = formConfig.relatedSchemas?.[relationship.target_component] as Schema;
+      if (!relatedSchema) continue;
+
+      // Get original data for this nested relationship
+      const originalNestedData = relationship.type === 'one-to-many'
+        ? (originalParentData[relationship.name] || [])
+        : (originalParentData[relationship.name] || null);
+
+      // Detect changes in the nested relationship
+      const nestedChanges = ChangeDetector.detectRelationshipChanges(
+        originalNestedData,
+        relationshipData
+      );
+
+      // Process the nested relationship changes
+      if (nestedChanges.added.length > 0) {
+        const foreignKeyField = relationship.target_field === 'id'
+          ? relationship.source_field.replace('_id', '_id')
+          : relationship.target_field;
+
+        const processedItems = await FormIdManager.processRelationshipData(
+          nestedChanges.added,
+          relatedSchema,
+          parentId,
+          foreignKeyField
+        );
+
+        for (const processedItem of processedItems) {
+          const response = await fetch(`/api/data/${relationship.target_component}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ data: processedItem }),
+          });
+
+          if (!response.ok) {
+            const errorData = await response.json();
+            console.error(`Failed to create nested ${relationship.target_component}:`, errorData);
+            throw new Error(`Failed to create nested ${relationship.target_component}: ${errorData.error || "Unknown error"}`);
+          }
+        }
+      }
+
+      if (nestedChanges.updated.length > 0) {
+        console.log(`Updating ${nestedChanges.updated.length} items in nested ${relationship.name}`);
+
+        for (const nestedItem of nestedChanges.updated) {
+          // Find the original nested item data for recursive processing
+          // Handle both arrays (one-to-many) and objects (one-to-one)
+          let originalNestedItem = {};
+          if (Array.isArray(originalNestedData)) {
+            // one-to-many: find the matching item in the array
+            originalNestedItem = originalNestedData.find((origItem: any) => origItem.id === nestedItem.id) || {};
+          } else if (originalNestedData && originalNestedData.id === nestedItem.id) {
+            // one-to-one: use the object directly if IDs match
+            originalNestedItem = originalNestedData;
+          }
+
+          // Separate main object fields from nested relationships (recursive separation)
+          const { mainObjectData, nestedRelationships: deeperNestedRelationships } = await separateMainDataFromNestedRelationships(
+            nestedItem,
+            relatedSchema
+          );
+
+          // Update the main object first (without nested relationships)
+          if (Object.keys(mainObjectData).length > 1) { // More than just ID
+            const processedMainData = await FormIdManager.processFormData(mainObjectData, relatedSchema);
+
+            const response = await fetch(`/api/data/${relationship.target_component}/${nestedItem.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ data: processedMainData }),
+            });
+
+            if (!response.ok) {
+              const errorData = await response.json();
+              console.error(`Failed to update nested ${relationship.target_component}:`, errorData);
+              throw new Error(`Failed to update nested ${relationship.target_component}: ${errorData.error || "Unknown error"}`);
+            }
+          }
+
+          // Recursively process deeper nested relationships
+          if (Object.keys(deeperNestedRelationships).length > 0) {
+            await processNestedRelationshipChanges(
+              nestedItem.id,
+              deeperNestedRelationships,
+              relatedSchema,
+              formConfig,
+              originalNestedItem
+            );
+          }
+        }
+      }
+
+      if (nestedChanges.deleted.length > 0) {
+        console.log(`Deleting ${nestedChanges.deleted.length} items from nested ${relationship.name}`);
+
+        for (const deletedItem of nestedChanges.deleted) {
+          const response = await fetch(`/api/data/${relationship.target_component}/${deletedItem.id}?cascade=true`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+          });
+
+          if (!response.ok) {
+            const errorData = await response.json();
+            console.error(`Failed to delete nested ${relationship.target_component}:`, errorData);
+            throw new Error(`Failed to delete nested ${relationship.target_component}: ${errorData.error || "Unknown error"}`);
+          }
+        }
+      }
+    }
+  };
+
   const onSubmit = async (formData: any) => {
     // Prevent duplicate submissions
     if (isProcessing) {
@@ -127,53 +303,13 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
 
       if (formConfig?.mode === "edit" && originalData) {
         // Check if schema has nested relationships (relationships with their own relationships)
-        const hasNestedRelationships = formConfig.relationships.some(rel => {
-          const relatedSchema = formConfig.relatedSchemas?.[rel.targetComponent];
-          return relatedSchema?.relationships && relatedSchema.relationships.length > 0;
-        });
-
-        if (hasNestedRelationships) {
-          // For schemas with nested relationships, use the forms API which handles complex relationships
-          console.log("Schema has nested relationships, using forms API for edit");
-          const processedData = await processFormData(formData, formConfig!);
-
-          const response = await fetch(`/api/forms/${schemaName}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              data: processedData,
-              entityId,
-            }),
-          });
-
-          if (!response.ok) {
-            const errorData = await response.json();
-            console.error("Edit mode API error:", errorData);
-            throw new Error(
-              `Failed to save data: ${
-                errorData.error || errorData.message || "Unknown error"
-              }`
-            );
-          }
-
-          const result = await response.json();
-          console.log("Save successful:", result);
-        } else {
-          // Use intelligent change detection for edit mode (for simple schemas without nested relationships)
-          const changes = ChangeDetector.detectChanges(
-            originalData,
-            formData,
-            formConfig.relationships
-          );
-
-        console.log("Original data:", originalData);
-        console.log("Current form data:", formData);
-        console.log("Detected changes:", changes);
-        console.log("Has main entity changes:", changes.hasMainEntityChanges);
-        console.log(
-          "Has relationship changes:",
-          changes.hasRelationshipChanges
+        // Use intelligent change detection for edit mode (for all schemas)
+        const changes = ChangeDetector.detectChanges(
+          originalData,
+          formData,
+          formConfig.relationships
         );
+
 
         // Check if there are any actual changes to process
         if (!changes.hasMainEntityChanges && !changes.hasRelationshipChanges) {
@@ -213,8 +349,6 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
         }
 
         // Update relationships separately
-        let relationshipUpdatePromises: Promise<any>[] = [];
-
         console.log(
           "Processing relationship changes:",
           changes.changedRelationships
@@ -246,35 +380,59 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
             );
             // Update existing relationship items
             for (const item of relationshipChanges.updated) {
-              const processedItem = await FormIdManager.processFormData(
+              // Find the original item data for this updated item
+              const originalRelationshipData = originalData[relationshipName] || [];
+              const originalItemData = Array.isArray(originalRelationshipData)
+                ? originalRelationshipData.find((origItem: any) => origItem.id === item.id)
+                : (originalRelationshipData.id === item.id ? originalRelationshipData : {});
+
+              // Separate main object fields from nested relationships
+              const { mainObjectData, nestedRelationships } = await separateMainDataFromNestedRelationships(
                 item,
                 relatedSchema as Schema
               );
 
-              const response = await fetch(
-                `/api/data/${relationship?.targetComponent}/${item.id}`,
-                {
-                  method: "PUT",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ data: processedItem }),
-                }
-              );
+              // Update the main object first (without nested relationships)
+              if (Object.keys(mainObjectData).length > 1) { // More than just ID
+                const processedMainData = await FormIdManager.processFormData(
+                  mainObjectData,
+                  relatedSchema as Schema
+                );
 
-              if (!response.ok) {
-                const errorData = await response.json();
-                console.error(
-                  `Failed to update ${relationship?.targetComponent}:`,
-                  errorData
+                const response = await fetch(
+                  `/api/data/${relationship?.targetComponent}/${item.id}`,
+                  {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ data: processedMainData }),
+                  }
                 );
-                throw new Error(
-                  `Failed to update ${relationship?.targetComponent}: ${
-                    errorData.error || "Unknown error"
-                  }`
-                );
+
+                if (!response.ok) {
+                  const errorData = await response.json();
+                  console.error(
+                    `Failed to update ${relationship?.targetComponent}:`,
+                    errorData
+                  );
+                  throw new Error(
+                    `Failed to update ${relationship?.targetComponent}: ${
+                      errorData.error || "Unknown error"
+                    }`
+                  );
+                }
+
+                const result = await response.json();
+                console.log(`Updated ${relationship?.targetComponent}:`, result);
               }
 
-              const result = await response.json();
-              console.log(`Updated ${relationship?.targetComponent}:`, result);
+              // Process nested relationships separately
+              await processNestedRelationshipChanges(
+                item.id,
+                nestedRelationships,
+                relatedSchema as Schema,
+                formConfig,
+                originalItemData || {}
+              );
             }
           }
 
@@ -293,7 +451,8 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
               relationshipChanges.added,
               relatedSchema as Schema,
               parentId,
-              foreignKeyField
+              foreignKeyField,
+              formConfig.relatedSchemas
             );
 
             for (const item of processedItems) {
@@ -328,7 +487,7 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
             // Delete relationship items
             for (const item of relationshipChanges.deleted) {
               const response = await fetch(
-                `/api/data/${relationship?.targetComponent}/${item.id}`,
+                `/api/data/${relationship?.targetComponent}/${item.id}?cascade=true`,
                 {
                   method: "DELETE",
                 }
@@ -350,8 +509,7 @@ export const DynamicSchemaForm: React.FC<DynamicSchemaFormProps> = ({
           }
         }
 
-          console.log("All changes saved successfully");
-        }
+        console.log("All changes saved successfully");
 
         // Show success toast
         toast.success("Changes saved successfully!", {

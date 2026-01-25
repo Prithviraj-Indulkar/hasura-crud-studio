@@ -9,11 +9,11 @@ import { X, Plus, Edit2, Check, XCircle } from "lucide-react";
 import dynamic from "next/dynamic";
 import "react-quill-new/dist/quill.snow.css";
 const ReactQuill = dynamic(() => import("react-quill-new"), { ssr: false });
-import {
-  createTextArrayActions,
-  getItemCountText,
-  getItemCountDisplay,
-  TextArrayState,
+import { 
+  useTextArrayState, 
+  createTextArrayActions, 
+  getItemCountText, 
+  getItemCountDisplay 
 } from "@/lib/utils/textArrayUtils";
 
 interface SimpleTextArrayProps {
@@ -35,25 +35,22 @@ export const SimpleTextArray: React.FC<SimpleTextArrayProps> = ({
   helpText,
   widget,
 }) => {
-  const [state, setState] = useState<TextArrayState>({
-    inputValue: "",
-    editingIndex: null,
-    editValue: "",
-  });
+  const [state, setState] = useState(useTextArrayState());
   const items: string[] = Array.isArray(value) ? value : [];
-
+  
   const actions = createTextArrayActions(
-    state,
-    setState,
-    items,
-    onChange,
-    maxItems,
+    state, 
+    setState, 
+    items, 
+    onChange, 
+    maxItems, 
     widget || ""
   );
 
   if (widget === "rich_text") {
     return (
       <div className="border-2 border-dashed border-border rounded-lg p-4 bg-background/50">
+        
         {/* Input row */}
         <div className="flex gap-2 mb-3">
           <div className="flex-1 border rounded-md">
@@ -312,7 +309,9 @@ export const SimpleTextArray: React.FC<SimpleTextArrayProps> = ({
 
       {/* Help text and item count */}
       <div className="mt-3 flex justify-between items-center text-xs text-muted-foreground">
-        <span>{getItemCountDisplay(items, maxItems)}</span>
+        <span>
+          {getItemCountDisplay(items, maxItems)}
+        </span>
         {helpText && <span>{helpText}</span>}
       </div>
 

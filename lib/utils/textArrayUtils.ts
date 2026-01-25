@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 export interface TextArrayState {
   inputValue: string;
   editingIndex: number | null;
@@ -16,6 +18,18 @@ export interface TextArrayActions {
   setEditValue: (value: string) => void;
 }
 
+export const useTextArrayState = (): TextArrayState => {
+  const [inputValue, setInputValue] = useState("");
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editValue, setEditValue] = useState("");
+
+  return {
+    inputValue,
+    editingIndex,
+    editValue,
+  };
+};
+
 export const createTextArrayActions = (
   state: TextArrayState,
   setState: React.Dispatch<React.SetStateAction<TextArrayState>>,
@@ -25,11 +39,11 @@ export const createTextArrayActions = (
   widget: string
 ): TextArrayActions => {
   const setInputValue = (value: string) => {
-    setState((prev) => ({ ...prev, inputValue: value }));
+    setState(prev => ({ ...prev, inputValue: value }));
   };
 
   const setEditValue = (value: string) => {
-    setState((prev) => ({ ...prev, editValue: value }));
+    setState(prev => ({ ...prev, editValue: value }));
   };
 
   const addItem = () => {
@@ -47,10 +61,10 @@ export const createTextArrayActions = (
   };
 
   const startEdit = (index: number) => {
-    setState((prev) => ({
+    setState(prev => ({
       ...prev,
       editingIndex: index,
-      editValue: items[index],
+      editValue: items[index]
     }));
   };
 
@@ -59,19 +73,19 @@ export const createTextArrayActions = (
       const newItems = [...items];
       newItems[state.editingIndex] = state.editValue.trim();
       onChange(newItems);
-      setState((prev) => ({
+      setState(prev => ({
         ...prev,
         editingIndex: null,
-        editValue: "",
+        editValue: ""
       }));
     }
   };
 
   const cancelEdit = () => {
-    setState((prev) => ({
+    setState(prev => ({
       ...prev,
       editingIndex: null,
-      editValue: "",
+      editValue: ""
     }));
   };
 
@@ -118,14 +132,9 @@ export const createTextArrayActions = (
 };
 
 export const getItemCountText = (items: string[], maxItems: number): string => {
-  return `${items.length} item${items.length !== 1 ? "s" : ""}${
-    maxItems ? ` (max ${maxItems})` : ""
-  }`;
+  return `${items.length} item${items.length !== 1 ? "s" : ""}${maxItems ? ` (max ${maxItems})` : ""}`;
 };
 
-export const getItemCountDisplay = (
-  items: string[],
-  maxItems: number
-): string => {
+export const getItemCountDisplay = (items: string[], maxItems: number): string => {
   return `${items.length} / ${maxItems} items`;
 };

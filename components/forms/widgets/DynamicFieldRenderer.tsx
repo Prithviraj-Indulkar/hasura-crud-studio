@@ -34,7 +34,7 @@ type DynamicFieldRendererProps = {
   relatedSchemas?: Record<string, Schema>;
   parentId?: string;
   mode?: "create" | "edit";
-};
+}
 
 export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
   schema,
@@ -44,6 +44,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
   onUpdate,
   relatedSchemas = {},
   parentId,
+  mode,
 }) => {
   const { setValue } = useFormContext();
 
@@ -61,11 +62,10 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
 
     // Also update the form context with correct path
     // For one-to-one relationships, don't use array indexing
-    const fieldPath =
-      itemIndex !== undefined && itemIndex !== null
-        ? `${fieldName}.${itemIndex}.${field}`
-        : `${fieldName}.${field}`;
-
+    const fieldPath = itemIndex !== undefined && itemIndex !== null
+      ? `${fieldName}.${itemIndex}.${field}`
+      : `${fieldName}.${field}`;
+      
     setValue(fieldPath, value, {
       shouldDirty: true,
       shouldTouch: true,
@@ -75,10 +75,9 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
 
   const renderField = (field: Field) => {
     // For one-to-one relationships, don't use array indexing
-    const fieldKey =
-      itemIndex !== undefined && itemIndex !== null
-        ? `${fieldName}.${itemIndex}.${field.name}`
-        : `${fieldName}.${field.name}`;
+    const fieldKey = itemIndex !== undefined && itemIndex !== null
+      ? `${fieldName}.${itemIndex}.${field.name}`
+      : `${fieldName}.${field.name}`;
     const fieldValue = item[field.name] || "";
 
     // Skip hidden and auto-generated fields
@@ -118,7 +117,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
       );
     }
 
-    if (field.ui_config?.widget === "file_upload") {
+    if(field.ui_config?.widget === "file_upload") {
       return (
         <div key={field.name} className="space-y-2">
           <Label htmlFor={fieldKey}>
@@ -129,9 +128,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
             value={fieldValue}
             onChange={(value) => handleFieldChange(field.name, value)}
             multiple={false}
-            allowedTypes={
-              field.validation?.file_types || ["image/*", "application/pdf"]
-            }
+            allowedTypes={field.validation?.file_types || ["image/*", "application/pdf"]}
             maxFiles={1}
             maxFileSize={field.validation?.file_size || 10 * 1024 * 1024} // 10MB
             required={isRequired}
@@ -513,9 +510,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
             name: relationship.name,
             type: relationship.type,
             targetComponent: relationship.target_component,
-            title: relationship.name
-              .replace(/_/g, " ")
-              .replace(/\b\w/g, (l: string) => l.toUpperCase()),
+            title: relationship.name.replace(/_/g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase()),
             required: relationship.required || false,
             allowCreate: relationship.config?.allow_create !== false,
             allowEdit: relationship.config?.allow_edit !== false,
@@ -528,10 +523,9 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
 
           // Render nested relationships directly using the managers
           // Construct the correct nested field path
-          const nestedFieldName =
-            itemIndex !== undefined && itemIndex !== null
-              ? `${fieldName}.${itemIndex}.${relationship.name}`
-              : `${fieldName}.${relationship.name}`;
+          const nestedFieldName = itemIndex !== undefined && itemIndex !== null
+            ? `${fieldName}.${itemIndex}.${relationship.name}`
+            : `${fieldName}.${relationship.name}`;
 
           // For nested relationships, the parentId should be the ID of the current item
           // not the original parent. This ensures proper auto-population in deeply nested forms.
@@ -539,10 +533,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
 
           if (relationship.type === "one-to-many") {
             return (
-              <div
-                key={relationship.name}
-                className="border-l-2 border-blue-200 pl-4 ml-2"
-              >
+              <div key={relationship.name} className="border-l-2 border-blue-200 pl-4 ml-2">
                 <OneToManyManager
                   relationship={relationshipConfig}
                   fieldName={nestedFieldName}
@@ -557,10 +548,7 @@ export const DynamicFieldRenderer: React.FC<DynamicFieldRendererProps> = ({
 
           if (relationship.type === "one-to-one") {
             return (
-              <div
-                key={relationship.name}
-                className="border-l-2 border-green-200 pl-4 ml-2"
-              >
+              <div key={relationship.name} className="border-l-2 border-green-200 pl-4 ml-2">
                 <OneToOneManager
                   relationship={relationshipConfig}
                   fieldName={nestedFieldName}

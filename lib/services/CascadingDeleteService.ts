@@ -23,6 +23,50 @@ export class CascadingDeleteService {
 
   /**
    * Deletes a record and all its dependent records in the correct order
+   * Uses a targeted approach that works with the current schema and fetches related schemas as needed
+   * @param primarySchema The main schema to delete
+   * @param primaryRecordId The ID of the main record to delete
+   * @param schemaManager Schema manager to fetch related schemas
+   */
+  async deleteWithCascadeTargeted(
+    primarySchema: Schema,
+    primaryRecordId: string,
+    schemaManager: any
+  ): Promise<DeleteResult> {
+    try {
+      console.log(
+        `🔧 Starting targeted cascading delete for ${primarySchema.name}:${primaryRecordId}`
+      );
+
+      // Find all dependent records using the schema's relationships
+      const dependentRecords = await this.findDependentRecordsTargeted(
+        primarySchema,
+        primaryRecordId,
+        schemaManager
+      );
+      console.log("🔧 Dependent records:", dependentRecords);
+
+      // Create delete order (children first, then parent)
+      const deleteOrder = await this.createTargetedDeleteOrder(dependentRecords, primarySchema, schemaManager);
+      console.log("🔧 Delete order:", deleteOrder);
+
+      // Execute deletions in order
+      const result = await this.executeDeletions(deleteOrder);
+
+      console.log("🔧 Targeted cascading delete completed:", result);
+      return result;
+    } catch (error: any) {
+      console.error("🔧 Targeted cascading delete failed:", error);
+      return {
+        success: false,
+        deletedRecords: {},
+        errors: [error.message],
+      };
+    }
+  }
+
+  /**
+   * Deletes a record and all its dependent records in the correct order
    * @param primarySchemaName The main schema to delete
    * @param primaryRecordId The ID of the main record to delete
    * @param allSchemas All available schemas to determine relationships
@@ -61,7 +105,8 @@ export class CascadingDeleteService {
       // Order deletions (dependents first, then parent)
       const deleteOrder = this.orderDeletions(
         dependentRecords,
-        dependencyGraph
+        dependencyGraph,
+        allSchemas
       );
       console.log("Delete order:", deleteOrder);
 
@@ -78,6 +123,213 @@ export class CascadingDeleteService {
         errors: [error.message],
       };
     }
+  }
+
+  /**
+   * Finds all dependent records using the schema's relationships (targeted approach)
+   */
+  private async findDependentRecordsTargeted(
+    primarySchema: Schema,
+    primaryRecordId: string,
+    schemaManager: any
+  ): Promise<Map<string, string[]>> {
+    const dependentRecords = new Map<string, string[]>();
+    const visited = new Set<string>();
+
+    // Start with the primary record
+    dependentRecords.set(primarySchema.name, [primaryRecordId]);
+
+    // Find all dependent records starting from the primary
+    await this.findDependentsRecursiveTargeted(
+      primarySchema,
+      [primaryRecordId],
+      schemaManager,
+      dependentRecords,
+      visited
+    );
+
+    return dependentRecords;
+  }
+
+  /**
+   * Recursively finds dependent records using targeted approach
+   */
+  private async findDependentsRecursiveTargeted(
+    schema: Schema,
+    recordIds: string[],
+    schemaManager: any,
+    dependentRecords: Map<string, string[]>,
+    visited: Set<string>
+  ): Promise<void> {
+    const key = `${schema.name}:${recordIds.join(",")}`;
+    if (visited.has(key)) return;
+    visited.add(key);
+
+    console.log(`🔧 Finding dependents for ${schema.name} with IDs: ${recordIds.join(", ")}`);
+
+    // Check if this schema has one-to-many relationships (children)
+    if (schema.relationships) {
+      for (const relationship of schema.relationships) {
+        if (relationship.type === "one-to-many") {
+          console.log(`🔧 Found one-to-many relationship: ${relationship.name} -> ${relationship.target_component}`);
+
+          try {
+            // Get the child schema
+            const childSchema = await schemaManager.getSchema(relationship.target_component);
+            if (!childSchema) {
+              console.log(`🔧 Child schema ${relationship.target_component} not found, skipping`);
+              continue;
+            }
+
+            // Query for child records that reference this parent
+            const childRecordIds = await this.queryDependentRecordsTargeted(
+              childSchema,
+              relationship,
+              recordIds
+            );
+
+            if (childRecordIds.length > 0) {
+              console.log(
+                `🔧 Found ${childRecordIds.length} ${childSchema.name} records dependent on ${schema.name}`
+              );
+
+              // Add to dependent records
+              const existing = dependentRecords.get(childSchema.name) || [];
+              const combined = [...new Set([...existing, ...childRecordIds])];
+              dependentRecords.set(childSchema.name, combined);
+
+              // Recursively find dependents of these child records
+              await this.findDependentsRecursiveTargeted(
+                childSchema,
+                childRecordIds,
+                schemaManager,
+                dependentRecords,
+                visited
+              );
+            }
+          } catch (error) {
+            console.error(
+              `🔧 Error finding dependents for ${relationship.target_component}:`,
+              error
+            );
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Queries the database to find dependent records (targeted approach)
+   */
+  private async queryDependentRecordsTargeted(
+    dependentSchema: Schema,
+    relationship: Relationship,
+    parentRecordIds: string[]
+  ): Promise<string[]> {
+    const tableName = this.getTableName(dependentSchema);
+    // For one-to-many relationships, the foreign key is the target_field in the child schema
+    const foreignKeyField = relationship.target_field;
+
+    console.log(
+      `🔧 Querying ${tableName} for records where ${foreignKeyField} in [${parentRecordIds.join(
+        ", "
+      )}]`
+    );
+
+    const query = gql`
+      query FindDependentRecords($parentIds: [String!]!) {
+        ${tableName}(where: {${foreignKeyField}: {_in: $parentIds}}) {
+          id
+        }
+      }
+    `;
+
+    try {
+      const response = await this.hasuraClient.query({
+        query,
+        variables: { parentIds: parentRecordIds },
+        fetchPolicy: "network-only",
+      });
+
+      const records = response[tableName] || [];
+      console.log(`🔧 Found ${records.length} dependent records in ${tableName}`);
+      return records.map((record: any) => record.id);
+    } catch (error) {
+      console.error(
+        `🔧 Error querying dependent records for ${tableName}:`,
+        error
+      );
+      return [];
+    }
+  }
+
+  /**
+   * Creates delete order for targeted approach (children first, then parent)
+   */
+  private async createTargetedDeleteOrder(
+    dependentRecords: Map<string, string[]>,
+    primarySchema: Schema,
+    schemaManager: any
+  ): Promise<DeleteOrder[]> {
+    const ordered: DeleteOrder[] = [];
+    const schemasWithRecords = Array.from(dependentRecords.keys());
+
+    // Build a dependency graph for proper deletion order
+    const dependencyGraph = new Map<string, string[]>();
+    
+    // Initialize dependency graph
+    for (const schemaName of schemasWithRecords) {
+      dependencyGraph.set(schemaName, []);
+    }
+
+    // Build dependencies based on relationships
+    for (const schemaName of schemasWithRecords) {
+      try {
+        const schema = await schemaManager.getSchema(schemaName);
+        if (schema && schema.relationships) {
+          for (const relationship of schema.relationships) {
+            if (relationship.type === "one-to-many") {
+              const childSchemaName = relationship.target_component;
+              if (schemasWithRecords.includes(childSchemaName)) {
+                // Parent depends on child being deleted first
+                const deps = dependencyGraph.get(schemaName) || [];
+                if (!deps.includes(childSchemaName)) {
+                  deps.push(childSchemaName);
+                  dependencyGraph.set(schemaName, deps);
+                }
+              }
+            }
+          }
+        }
+      } catch (error) {
+        console.warn(`Could not fetch schema ${schemaName} for dependency graph:`, error);
+      }
+    }
+
+    // Perform topological sort to get correct deletion order
+    const sortedSchemas = this.topologicalSort(dependencyGraph);
+
+    // Create delete order based on topological sort
+    for (const schemaName of sortedSchemas) {
+      const recordIds = dependentRecords.get(schemaName);
+      if (recordIds && recordIds.length > 0) {
+        try {
+          const schema = await schemaManager.getSchema(schemaName);
+          if (schema) {
+            ordered.push({
+              schemaName,
+              tableName: this.getTableName(schema),
+              recordIds,
+              dependsOn: dependencyGraph.get(schemaName) || [],
+            });
+          }
+        } catch (error) {
+          console.warn(`Could not fetch schema ${schemaName} for deletion:`, error);
+        }
+      }
+    }
+
+    return ordered;
   }
 
   /**
@@ -260,7 +512,8 @@ export class CascadingDeleteService {
    */
   private orderDeletions(
     dependentRecords: Map<string, string[]>,
-    dependencyGraph: Map<string, string[]>
+    dependencyGraph: Map<string, string[]>,
+    allSchemas: any[]
   ): DeleteOrder[] {
     const ordered: DeleteOrder[] = [];
     const schemasWithRecords = Array.from(dependentRecords.keys());
@@ -280,12 +533,15 @@ export class CascadingDeleteService {
     for (const schemaName of childSchemas) {
       const recordIds = dependentRecords.get(schemaName);
       if (recordIds && recordIds.length > 0) {
-        ordered.push({
-          schemaName,
-          tableName: this.getTableName(schemaName),
-          recordIds,
-          dependsOn: [],
-        });
+        const schema = allSchemas.find(s => s.name === schemaName);
+        if (schema) {
+          ordered.push({
+            schemaName,
+            tableName: this.getTableName(schema),
+            recordIds,
+            dependsOn: [],
+          });
+        }
       }
     }
 
@@ -293,12 +549,15 @@ export class CascadingDeleteService {
     for (const schemaName of parentSchemas) {
       const recordIds = dependentRecords.get(schemaName);
       if (recordIds && recordIds.length > 0) {
-        ordered.push({
-          schemaName,
-          tableName: this.getTableName(schemaName),
-          recordIds,
-          dependsOn: dependencyGraph.get(schemaName) || [],
-        });
+        const schema = allSchemas.find(s => s.name === schemaName);
+        if (schema) {
+          ordered.push({
+            schemaName,
+            tableName: this.getTableName(schema),
+            recordIds,
+            dependsOn: dependencyGraph.get(schemaName) || [],
+          });
+        }
       }
     }
 
@@ -433,17 +692,20 @@ export class CascadingDeleteService {
    */
   private getTableName(schema: Schema | string): string {
     if (typeof schema === "string") {
-      const snakeCase = schema
-        .replace(/[A-Z]/g, (letter: string) => `_${letter.toLowerCase()}`)
-        .replace(/^_/, "");
+      // For string schema names, we need to get the actual schema to find the table name
+      // This is a fallback that shouldn't be used in the targeted approach
+      throw new Error("Cannot get table name from string schema name. Use Schema object instead.");
+    }
 
-      return snakeCase.endsWith("s") ? snakeCase : `${snakeCase}s`;
+    // Use the correct table name from schema definition
+    if (schema.schema_definition?.table?.hasura_table_name) {
+      return schema.schema_definition.table.hasura_table_name;
     }
 
     if (schema.schema_definition?.table?.name) {
       return schema.schema_definition.table.name;
     }
 
-    throw new Error("Invalid schema");
+    throw new Error("Invalid schema: no table name found");
   }
 }

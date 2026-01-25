@@ -4,13 +4,87 @@ import { SchemaManager } from "@/lib/schema/SchemaManager";
 import { CacheManager } from "@/lib/schema/CacheManager";
 import { gql } from "@apollo/client";
 import { IdGeneratorService } from "@/lib/services/IdGeneratorService";
-import { Field, Relationship, UISchema } from "@/lib/schema/types";
+import { Field, Relationship, UISchema, Schema } from "@/lib/schema/types";
 
 const cacheManager = new CacheManager(
   process.env.REDIS_URL,
   process.env.CACHE === "true"
 );
 
+
+/**
+ * Processes nested relationships in an item to format them correctly for Hasura inserts
+ */
+async function processNestedRelationshipsForInsert(
+  item: any, 
+  schema: Schema, 
+  schemaManager: any
+): Promise<any> {
+  const processedItem = { ...item };
+
+  // Check if this schema has relationships defined
+  if (schema.relationships && schema.relationships.length > 0) {
+    for (const relationship of schema.relationships) {
+      const relationshipData = processedItem[relationship.name];
+
+      if (relationshipData && Array.isArray(relationshipData)) {
+        // Format array relationships for Hasura nested insert
+        processedItem[relationship.name] = {
+          data: await Promise.all(relationshipData.map(async (relItem) => {
+            const cleanItem = { ...relItem };
+
+            // Generate new ID for items with empty IDs
+            if (cleanItem.id === "" || cleanItem.id === null || cleanItem.id === undefined) {
+              cleanItem.id = await IdGeneratorService.generateId();
+              console.log(`Generated new ID for nested item: ${cleanItem.id}`);
+            }
+
+            // Remove foreign key fields for nested inserts
+            // Hasura automatically sets these during nested inserts
+            // The foreign key field is the one that references the parent (target_field in relationship)
+            if (relationship.target_field && cleanItem[relationship.target_field]) {
+              delete cleanItem[relationship.target_field];
+            }
+
+            // Recursively process nested relationships
+            try {
+              const childSchema = await schemaManager.getSchema(relationship.target_component);
+              if (childSchema) {
+                const processedNestedItem = await processNestedRelationshipsForInsert(cleanItem, childSchema, schemaManager);
+                return processedNestedItem;
+              }
+            } catch (error) {
+              console.warn(`Could not fetch child schema ${relationship.target_component}:`, error);
+            }
+
+            return cleanItem;
+          }))
+        };
+      } else if (relationshipData && typeof relationshipData === 'object' && relationshipData !== null) {
+        // Handle single object relationships if needed
+        const cleanItem = { ...relationshipData };
+        if (cleanItem.id === "" || cleanItem.id === null || cleanItem.id === undefined) {
+          delete cleanItem.id;
+        }
+        
+        // Recursively process nested relationships for single objects too
+        try {
+          const childSchema = await schemaManager.getSchema(relationship.target_component);
+          if (childSchema) {
+            processedItem[relationship.name] = await processNestedRelationshipsForInsert(cleanItem, childSchema, schemaManager);
+          } else {
+            processedItem[relationship.name] = cleanItem;
+          }
+        } catch (error) {
+          console.warn(`Could not fetch child schema ${relationship.target_component}:`, error);
+          processedItem[relationship.name] = cleanItem;
+        }
+      }
+    }
+  }
+
+  return processedItem;
+}
 
 // Helper function to build GraphQL query for listing data
 async function buildListQuery(
@@ -74,7 +148,7 @@ export async function GET(
       return NextResponse.json({ error: "Schema not found" }, { status: 404 });
     }
 
-    const tableName = schema.schema_definition.table?.hasura_table_name || "";
+    const tableName = schema.schema_definition.table?.hasura_table_name || schema.schema_definition.table?.name;
     const fields = schema.schema_definition.fields;
     const relationships = schema.relationships || [];
     const ui_schema = schema.ui_schema;
@@ -129,8 +203,8 @@ export async function GET(
         variables: { limit, offset, where, order_by },
       });
 
-      const data = response[tableName] || [];
-      const total = response[`${tableName}_aggregate`]?.aggregate?.count || 0;
+      const data = response[tableName!] || [];
+      const total = response[`${tableName!}_aggregate`]?.aggregate?.count || 0;
 
       return NextResponse.json({
         data,
@@ -172,7 +246,18 @@ export async function POST(
   { params }: { params: Promise<{ schemaName: string }> }
 ) {
   try {
-    const { data } = await request.json();
+    const requestBody = await request.json();
+    
+    if (!requestBody) {
+      return NextResponse.json(
+        { error: "Invalid request body", details: "Request body is empty" },
+        { status: 400 }
+      );
+    }
+    
+    // Handle both direct data and wrapped data formats
+    const data = requestBody.data || requestBody;
+    
     const resolvedParams = await params;
     const schemaName = resolvedParams.schemaName;
 
@@ -185,7 +270,7 @@ export async function POST(
       return NextResponse.json({ error: "Schema not found" }, { status: 404 });
     }
 
-    const tableName = schema.schema_definition.table?.hasura_table_name;
+    const tableName = schema.schema_definition.table?.hasura_table_name || schema.schema_definition.table?.name;
 
     // Build insert mutation
     const mutation = gql`
@@ -196,15 +281,18 @@ export async function POST(
       }
     `;
 
-    if (!data.id) {
+    if (!data?.id) {
       const id = await IdGeneratorService.generateId();
       data.id = id;
     }
 
+    // Process nested relationships for Hasura insert format
+    const processedData = await processNestedRelationshipsForInsert(data, schema, schemaManager);
+
     try {
       const response = await hasuraClient.mutate({
         mutation,
-        variables: { object: data },
+        variables: { object: processedData },
       });
 
       return NextResponse.json(response[`insert_${tableName}_one`], {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getHasuraAdminClient } from "@/lib/hasura/client";
+import { SchemaManager } from "@/lib/schema/SchemaManager";
 
 export async function GET(
   request: NextRequest,
@@ -14,6 +15,33 @@ export async function GET(
     const valueField = searchParams.get("valueField") || "id";
 
     const adminClient = getHasuraAdminClient();
+    const schemaManager = new SchemaManager(adminClient);
+
+    // Try to get the schema by component name first
+    let schema = await schemaManager.getSchema(componentName);
+    let hasuraTableName = componentName;
+
+    if (schema) {
+      // If we found a schema, use its Hasura table name
+      hasuraTableName = schema.schema_definition?.table?.hasura_table_name ||
+                       schema.schema_definition?.table?.name ||
+                       componentName;
+    } else {
+      // If no schema found, the componentName might actually be a Hasura table name
+      // Try to find a schema that has this as its hasura_table_name
+      const allSchemas = await schemaManager.getAllSchemas();
+      const matchingSchema = allSchemas.find(s =>
+        s.schema_definition?.table?.hasura_table_name === componentName ||
+        s.schema_definition?.table?.name === componentName
+      );
+
+      if (matchingSchema) {
+        schema = matchingSchema;
+        hasuraTableName = componentName; // Use the provided table name directly
+      } else {
+        throw new Error(`No schema found for component or table: ${componentName}`);
+      }
+    }
 
     let data = null;
     let queryExecuted = false;
@@ -21,7 +49,7 @@ export async function GET(
     try {
       const query = `
           query GetSingleOption($${valueField}: String!) {
-            ${componentName}_by_pk(${valueField}: $${valueField}) {
+            ${hasuraTableName}_by_pk(${valueField}: $${valueField}) {
               ${valueField}
               ${labelField}
             }
@@ -33,7 +61,7 @@ export async function GET(
       };
 
       const result = await adminClient.request(query, variables);
-      data = result[`${componentName}_by_pk`];
+      data = result[`${hasuraTableName}_by_pk`];
 
       queryExecuted = true;
     } catch (error) {

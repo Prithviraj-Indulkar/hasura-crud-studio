@@ -17,7 +17,8 @@ export class CacheManager {
     if (redisUrl && typeof window === "undefined") {
       // Only initialize Redis on server-side
       try {
-        this.redis = new Redis(redisUrl);
+        const redisDb = process.env.REDIS_DB ? Number(process.env.REDIS_DB) : 0;
+        this.redis = new Redis(redisUrl, { db: redisDb });
         this.redis.on("error", (err) => {
           console.error("Redis connection error:", err);
           this.redis = null;

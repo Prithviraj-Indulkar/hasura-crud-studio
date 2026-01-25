@@ -12,10 +12,10 @@ import dynamic from "next/dynamic";
 import "react-quill-new/dist/quill.snow.css";
 const ReactQuill = dynamic(() => import("react-quill-new"), { ssr: false });
 
-import {
-  createTextArrayActions,
-  getItemCountText,
-  TextArrayState,
+import { 
+  useTextArrayState, 
+  createTextArrayActions, 
+  getItemCountText 
 } from "@/lib/utils/textArrayUtils";
 
 interface TextArrayWidgetProps {
@@ -41,11 +41,7 @@ export const TextArrayWidget: React.FC<TextArrayWidgetProps> = ({
   label,
   widget,
 }) => {
-  const [state, setState] = useState<TextArrayState>({
-    inputValue: "",
-    editingIndex: null,
-    editValue: "",
-  });
+  const [state, setState] = useState(useTextArrayState());
 
   return (
     <Controller
@@ -53,13 +49,13 @@ export const TextArrayWidget: React.FC<TextArrayWidgetProps> = ({
       control={control}
       rules={validation}
       render={({ field }) => {
-        const items: string[] = Array.isArray(field.value) ? field.value : [];
+        const items: string[] = Array.isArray(field.value) ? field.value : [];        
         const actions = createTextArrayActions(
-          state,
-          setState,
-          items,
-          field.onChange,
-          maxItems,
+          state, 
+          setState, 
+          items, 
+          field.onChange, 
+          maxItems, 
           widget || ""
         );
 
@@ -100,9 +96,7 @@ export const TextArrayWidget: React.FC<TextArrayWidgetProps> = ({
                   type="button"
                   onClick={actions.addItem}
                   disabled={
-                    disabled ||
-                    !state.inputValue.trim() ||
-                    items.length >= maxItems
+                    disabled || !state.inputValue.trim() || items.length >= maxItems
                   }
                   size="sm"
                   variant="outline"
@@ -260,9 +254,7 @@ export const TextArrayWidget: React.FC<TextArrayWidgetProps> = ({
                 type="button"
                 onClick={actions.addItem}
                 disabled={
-                  disabled ||
-                  !state.inputValue.trim() ||
-                  items.length >= maxItems
+                  disabled || !state.inputValue.trim() || items.length >= maxItems
                 }
                 size="sm"
                 variant="outline"

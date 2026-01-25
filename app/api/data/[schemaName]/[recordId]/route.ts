@@ -84,7 +84,7 @@ export async function GET(
       return NextResponse.json({ error: "Schema not found" }, { status: 404 });
     }
 
-    const tableName = getTableName(schemaName);
+    const tableName = schema.schema_definition.table?.hasura_table_name || schema.schema_definition.table?.name || "";
     const fields = schema.schema_definition.fields;
     const relationships = schema.relationships || [];
 
@@ -145,7 +145,7 @@ export async function PUT(
       return NextResponse.json({ error: "Schema not found" }, { status: 404 });
     }
 
-    const tableName = getTableName(schemaName);
+    const tableName = schema.schema_definition.table?.hasura_table_name || schema.schema_definition.table?.name;
 
     // Filter update data to only include fields defined in the schema
     const updateData: any = {};
@@ -250,16 +250,17 @@ export async function DELETE(
 
     if (cascade) {
       // Use cascading delete service
+      console.log(`🔍 Starting cascading delete for ${schemaName}:${recordId}`);
 
       const cascadingDeleteService = new CascadingDeleteService(hasuraClient);
 
-      // Get all schemas for dependency analysis
-      const allSchemas = await schemaManager.getAllSchemas();
-
-      const result = await cascadingDeleteService.deleteWithCascade(
-        schemaName,
+      // Instead of getting all schemas (which filters by is_active=true),
+      // we'll use a more targeted approach that works with the current schema
+      // and fetches related schemas as needed
+      const result = await cascadingDeleteService.deleteWithCascadeTargeted(
+        schema,
         recordId,
-        allSchemas
+        schemaManager
       );
 
       if (result.success) {
@@ -282,7 +283,7 @@ export async function DELETE(
       }
     } else {
       // Original simple delete logic
-      const tableName = getTableName(schemaName);
+      const tableName = schema.schema_definition.table?.hasura_table_name || schema.schema_definition.table?.name;
 
       const mutation = gql`
         mutation Delete${tableName}($id: String!) {

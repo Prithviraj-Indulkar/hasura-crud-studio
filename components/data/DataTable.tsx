@@ -336,9 +336,15 @@ export const DataTable: React.FC<DataTableProps> = ({
     if (typeof value === "object" && value !== null) {
       const relationship = relationships.find((rel) => rel.name === fieldName);
       if (relationship) {
-        const schema = relatedSchemas[relationship.target_component];
+        const schema = relatedSchemas?.[relationship.target_component];
+
+        // If schema is not available, fall back to showing the ID
+        if (!schema || !schema.schema_definition) {
+          return (value as Record<string, unknown>).id || "[Object]";
+        }
+
         const displayField = schema.schema_definition.table?.display_field;
-        const nameField = schema.schema_definition.fields.find((f: Field) =>
+        const nameField = schema.schema_definition.fields?.find((f: Field) =>
           f.name.includes("name")
         )?.name;
 

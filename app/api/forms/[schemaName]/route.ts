@@ -51,10 +51,8 @@ export async function POST(
 ) {
   try {
     const { data, entityId } = await request.json();
-
     const hasuraClient = getHasuraAdminClient();
     const schemaManager = new SchemaManager(hasuraClient, cacheManager);
-
     const resolvedParams = await params;
     const schema = await schemaManager.getSchema(resolvedParams.schemaName, "latest", true);
     if (!schema) {
@@ -64,10 +62,6 @@ export async function POST(
     let result;
 
     if (schema.relationships && schema.relationships.length > 0) {
-      // Use relationship-aware mutation
-      const operationName = entityId
-        ? `update${pascalCase(schema.name)}WithRelations`
-        : `create${pascalCase(schema.name)}WithRelations`;
 
       result = await executeComplexMutation(
         hasuraClient,
@@ -115,7 +109,6 @@ export async function POST(
         `;
         const id = await IdGeneratorService.generateId();
         data.id = id;
-
         const response = await hasuraClient.request(mutation, {
           data: data,
         });
@@ -258,6 +251,7 @@ async function executeComplexMutation(
       const rel = schema.relationships?.find(
         (r: Relationship) => r.name === relName
       );
+
       if (
         rel &&
         rel.type === "one-to-many" &&
@@ -268,6 +262,15 @@ async function executeComplexMutation(
           schema,
           rel,
           relationshipData[relName],
+          parentId
+        );
+      } else if (rel && rel.type === "one-to-one" && relationshipData[relName]) {
+        // Handle one-to-one relationships
+        await createRelationshipItems(
+          hasuraClient,
+          schema,
+          rel,
+          [relationshipData[relName]], // Wrap in array for consistency
           parentId
         );
       }

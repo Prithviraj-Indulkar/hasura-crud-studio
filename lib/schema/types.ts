@@ -25,6 +25,13 @@ export type TableDefinition = {
   primary_key: string; // Name of the primary key field (usually "id")
   display_field?: string; // Field to use when displaying records in relationships (e.g., "name", "title")
   hasura_table_name?: string; // Override table name for Hasura GraphQL if different from name
+  preview_url?: PreviewUrlConfig; // Configuration for generating preview URLs using table columns
+};
+
+export type PreviewUrlConfig = {
+  template: string; // URL template with placeholders (e.g., "https://example.com/{slug}/details/{id}")
+  base_url?: string; // Optional base URL to prepend to the template
+  label?: string; // Label to display for the preview URL (defaults to "Preview URL")
 };
 
 export type Field = {

@@ -163,7 +163,7 @@ export class ChangeDetector {
     return false;
   }
 
-  private static detectRelationshipChanges(original: any, current: any) {
+  static detectRelationshipChanges(original: any, current: any) {
     const added: any[] = [];
     const updated: any[] = [];
     const deleted: any[] = [];
@@ -175,7 +175,7 @@ export class ChangeDetector {
     // Create maps for easier lookup
     const originalMap = new Map();
     const currentMap = new Map();
-
+    
     // Safely process original array
     if (Array.isArray(originalArray)) {
       originalArray.forEach((item) => {
@@ -204,10 +204,6 @@ export class ChangeDetector {
           // Existing item - check if updated
           const originalItem = originalMap.get(item.id);
           if (this.hasObjectChanged(originalItem, item)) {
-            console.log(`Item ${item.id} has changes:`, {
-              original: originalItem,
-              current: item,
-            });
             updated.push(item);
           }
         }
@@ -228,12 +224,6 @@ export class ChangeDetector {
       return { added: [], updated: [], deleted: [] };
     }
 
-    console.log(`Relationship changes detected:`, {
-      added: added.length,
-      updated: updated.length,
-      deleted: deleted.length,
-    });
-
     return { added, updated, deleted };
   }
 
@@ -248,13 +238,14 @@ export class ChangeDetector {
 
     if (Array.isArray(data)) {
       // Filter out null/undefined items from arrays
-      return data.filter((item) => item != null);
+      return data.filter(item => item != null);
     }
 
-    if (typeof data === "object") {
-      // Handle many-to-one relationships that return single objects
+    if (typeof data === 'object') {
+      // Handle one-to-one and many-to-one relationships that return single objects
       // Check if it has an id field (likely a relationship object)
-      if (data.id !== undefined) {
+      // Note: id can be an empty string for new items, so we check for undefined specifically
+      if (data.hasOwnProperty('id')) {
         return [data];
       }
 
@@ -263,16 +254,15 @@ export class ChangeDetector {
       const keys = Object.keys(data);
       if (keys.length > 0) {
         // It's an object with properties but no id - might be a malformed relationship
-        console.warn("Relationship object without id field:", data);
+        console.warn('Relationship object without id field:', data);
         return [];
       }
-
+      
       // Empty object
       return [];
     }
 
     // For primitive types, return empty array
-    console.warn("Unexpected relationship data type:", typeof data, data);
     return [];
   }
 }

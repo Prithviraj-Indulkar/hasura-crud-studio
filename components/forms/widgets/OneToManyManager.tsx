@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useFormContext } from "react-hook-form";
 import {
   ChevronDown,
@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { RelationshipConfig } from "@/lib/schema/FormGenerator";
 import { DynamicFieldRenderer } from "./DynamicFieldRenderer";
 import { Field, Schema } from "@/lib/schema/types";
+import { relationshipDisplayCache } from "@/lib/cache/RelationshipDisplayCache";
 
 interface OneToManyManagerProps {
   relationship: RelationshipConfig;
@@ -40,28 +41,161 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
   parentId,
   relatedSchemas = {},
 }) => {
-  const { watch, setValue } = useFormContext();
+  const { watch, setValue, formState } = useFormContext();
   const items = watch(fieldName) || [];
   const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set());
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [displayValues, setDisplayValues] = useState<Record<number, string>>(
+    {}
+  );
+  const [hasChanges, setHasChanges] = useState(false);
+  const [initialItems, setInitialItems] = useState<any[]>([]);
+  const [loadingDisplayValues, setLoadingDisplayValues] =
+    useState<boolean>(false);
+
+  // Load display values for all items when component mounts or items change
+  useEffect(() => {
+    const loadDisplayValues = async () => {
+      if (items.length === 0) {
+        setDisplayValues({});
+        setLoadingDisplayValues(false);
+        return;
+      }
+
+      setLoadingDisplayValues(true);
+      const newDisplayValues: Record<number, string> = {};
+
+      // Check if we can use batch fetching for relationship select fields
+      const displayField =
+        relatedSchema?.schema_definition?.table?.display_field || "id";
+      const displayFieldDef = relatedSchema?.schema_definition?.fields?.find(
+        (field: Field) => field.name === displayField
+      );
+
+      if (
+        displayFieldDef?.ui_config?.widget === "relationship_select" &&
+        displayFieldDef?.foreign_key &&
+        items.some((item: any) => item[displayField])
+      ) {
+        // Use batch fetching for relationship select fields
+        const tableName = displayFieldDef.foreign_key.hasura_table;
+        const relationshipDisplayField =
+          displayFieldDef.ui_config.display_field || "name";
+
+        // Collect all unique values that need to be fetched
+        const valuesToFetch = items
+          .map((item: any) => item[displayField])
+          .filter((value: any) => value && value.trim() !== "");
+
+        if (valuesToFetch.length > 0) {
+          try {
+            const batchResults =
+              await relationshipDisplayCache.getBatchDisplayValues(
+                tableName,
+                valuesToFetch,
+                relationshipDisplayField,
+                displayFieldDef.foreign_key.column
+              );
+
+            // Map the batch results back to item indices
+            items.forEach((item: any, index: number) => {
+              const itemValue = item[displayField];
+              if (itemValue && batchResults[itemValue]) {
+                newDisplayValues[index] = batchResults[itemValue];
+              } else {
+                newDisplayValues[index] = item.id || `Item ${index + 1}`;
+              }
+            });
+          } catch (error) {
+            console.error("Failed to load batch display values:", error);
+            // Fallback to individual processing
+            items.forEach((item: any, index: number) => {
+              newDisplayValues[index] = item.id || `Item ${index + 1}`;
+            });
+          }
+        } else {
+          // No values to fetch, use fallback
+          items.forEach((item: any, index: number) => {
+            newDisplayValues[index] = item.id || `Item ${index + 1}`;
+          });
+        }
+      } else {
+        // Fallback to individual processing for non-relationship fields
+        const displayValuePromises = items.map(
+          async (item: Record<string, any>, index: number) => {
+            try {
+              const displayValue = await getDisplayValue(item);
+              return { index, displayValue };
+            } catch (error) {
+              console.error("Failed to load display value for item:", error);
+              return { index, displayValue: item.id || `Item ${index + 1}` };
+            }
+          }
+        );
+
+        const results = await Promise.all(displayValuePromises);
+        results.forEach(({ index, displayValue }) => {
+          newDisplayValues[index] = displayValue;
+        });
+      }
+
+      setDisplayValues(newDisplayValues);
+      setLoadingDisplayValues(false);
+    };
+
+    loadDisplayValues();
+  }, [items]);
+
+  // Track initial items state for change detection
+  useEffect(() => {
+    if (items.length > 0 && initialItems.length === 0) {
+      setInitialItems(JSON.parse(JSON.stringify(items)));
+    }
+  }, [items, initialItems]);
+
+  // Detect changes by comparing current items with initial items
+  useEffect(() => {
+    if (items.length > 0 && initialItems.length > 0) {
+      const hasItemChanges = JSON.stringify(items) !== JSON.stringify(initialItems);
+      setHasChanges(hasItemChanges);
+    } else {
+      setHasChanges(false);
+    }
+  }, [items, initialItems]);
+
+  // Reset changes when form is successfully submitted
+  useEffect(() => {
+    if (formState.isSubmitSuccessful && !formState.isSubmitting) {
+      // Form was successfully submitted, reset the initial state
+      if (items.length > 0) {
+        setInitialItems(JSON.parse(JSON.stringify(items)));
+      }
+      setHasChanges(false);
+    }
+  }, [formState.isSubmitSuccessful, formState.isSubmitting, items]);
 
   const addItem = async () => {
     const newItem = await createEmptyItem(relatedSchema, parentId);
-    setValue(fieldName, [...items, newItem], {
+    const newItems = [...items, newItem];
+    setValue(fieldName, newItems, {
       shouldDirty: true,
       shouldTouch: true,
       shouldValidate: true,
     });
     // Expand the newly added item
     setExpandedItems((prev) => new Set(prev).add(items.length));
+    // Reset initial items state for new items
+    setInitialItems(JSON.parse(JSON.stringify(newItems)));
+    setHasChanges(false);
   };
 
   const removeItem = (index: number) => {
-    setValue(
-      fieldName,
-      items.filter((_: any, i: number) => i !== index),
-      { shouldDirty: true, shouldTouch: true, shouldValidate: true }
-    );
+    const newItems = items.filter((_: any, i: number) => i !== index);
+    setValue(fieldName, newItems, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: true
+    });
     // Remove from expanded items
     setExpandedItems((prev) => {
       const newSet = new Set(prev);
@@ -77,6 +211,9 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
       });
       return adjustedSet;
     });
+    // Reset initial items state after removal
+    setInitialItems(JSON.parse(JSON.stringify(newItems)));
+    setHasChanges(false);
   };
 
   const updateItem = (index: number, updatedItem: any) => {
@@ -130,15 +267,18 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
     return emptyItem;
   };
 
-  const getDisplayValue = (item: Record<string, any>) => {
+  const getDisplayValue = async (item: Record<string, any>) => {
     // Try to find a suitable display field
     const displayField =
       relationship.displayField ||
+      relatedSchema?.schema_definition?.table?.display_field ||
       relatedSchema?.schema_definition?.fields?.find(
         (f: Field) => f.name === relationship.sourceField
       )?.ui_config?.display_field ||
       relationship.sourceField ||
       "name";
+
+    // Handle dot notation for nested fields
     if (displayField.includes(".")) {
       const key_list = displayField.split(".");
       let value = item;
@@ -149,6 +289,35 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
         value = value[key];
       }
       return value;
+    }
+
+    // Check if the display field is a relationship select
+    const displayFieldDef = relatedSchema?.schema_definition?.fields?.find(
+      (f: Field) => f.name === displayField
+    );
+
+    if (
+      displayFieldDef?.ui_config?.widget === "relationship_select" &&
+      displayFieldDef?.foreign_key &&
+      item[displayField]
+    ) {
+      // Use the global cache to get the display value
+      const tableName = displayFieldDef.foreign_key.hasura_table;
+      const relationshipDisplayField =
+        displayFieldDef.ui_config.display_field || "name";
+
+      try {
+        const displayValue = await relationshipDisplayCache.getDisplayValue(
+          tableName,
+          item[displayField],
+          relationshipDisplayField,
+          displayFieldDef.foreign_key.column
+        );
+        return displayValue;
+      } catch (error) {
+        console.error("Failed to fetch relationship display value:", error);
+        // Fall through to show the ID as fallback
+      }
     }
 
     if (item[displayField]) {
@@ -197,7 +366,7 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
   };
 
   return (
-    <Card className={`border-l-4 border-l-blue-500 ${className}`}>
+    <Card className={`border-l-4 ${hasChanges ? 'border-l-orange-500' : 'border-l-blue-500'} ${className}`}>
       <CardContent className="p-0">
         {/* Header */}
         <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800">
@@ -255,7 +424,11 @@ export const OneToManyManager: React.FC<OneToManyManagerProps> = ({
             ) : (
               items.map((item: Record<string, any>, index: number) => {
                 const isExpanded = expandedItems.has(index);
-                const displayValue = getDisplayValue(item);
+                const displayValue =
+                  displayValues[index] ||
+                  (loadingDisplayValues
+                    ? "Loading..."
+                    : item.id || `Item ${index + 1}`);
 
                 return (
                   <Card

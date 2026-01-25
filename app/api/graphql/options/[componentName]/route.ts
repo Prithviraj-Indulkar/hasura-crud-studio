@@ -9,29 +9,64 @@ export async function GET(
   try {
     const { searchParams } = new URL(request.url);
     const limit = parseInt(searchParams.get("limit") || "100");
-    const orderBy = searchParams.get("orderBy") || "name";
-    const direction = searchParams.get("direction") || "asc";
-    const search = searchParams.get("search");
     const labelField = searchParams.get("labelField") || "name";
     const valueField = searchParams.get("valueField") || "id";
+    const orderBy = searchParams.get("orderBy") || labelField; // Default to labelField instead of "name"
+    const direction = searchParams.get("direction") || "asc";
+    const search = searchParams.get("search");
+    const ids = searchParams.get("ids"); // Support batch fetching by IDs
 
     const resolvedParams = await params;
     const componentName = resolvedParams.componentName;
 
     const adminClient = getHasuraAdminClient();
+    const schemaManager = new SchemaManager(adminClient);
+
+    // Try to get the schema by component name first
+    let schema = await schemaManager.getSchema(componentName);
+    let hasuraTableName = componentName;
+
+    if (schema) {
+      // If we found a schema, use its Hasura table name
+      hasuraTableName = schema.schema_definition?.table?.hasura_table_name ||
+                       schema.schema_definition?.table?.name ||
+                       componentName;
+    } else {
+      // If no schema found, the componentName might actually be a Hasura table name
+      // Try to find a schema that has this as its hasura_table_name
+      const allSchemas = await schemaManager.getAllSchemas();
+      const matchingSchema = allSchemas.find(s =>
+        s.schema_definition?.table?.hasura_table_name === componentName ||
+        s.schema_definition?.table?.name === componentName
+      );
+
+      if (matchingSchema) {
+        schema = matchingSchema;
+        hasuraTableName = componentName; // Use the provided table name directly
+      } else {
+        throw new Error(`No schema found for component or table: ${componentName}`);
+      }
+    }
 
     let data = [];
     let queryExecuted = false;
 
     try {
-      // Build where condition for search
+      // Build where condition for search or batch IDs
       let whereCondition = "";
       const variables: any = {
         limit,
         orderBy: { [orderBy]: direction },
       };
 
-      if (search) {
+      if (ids) {
+        // Batch fetching by specific IDs
+        const idList = ids.split(',').filter(id => id.trim() !== '');
+        whereCondition = `where: $where, `;
+        variables.where = {
+          [valueField]: { _in: idList },
+        };
+      } else if (search) {
         // Add search condition
         whereCondition = `where: $where, `;
         variables.where = {
@@ -40,10 +75,10 @@ export async function GET(
       }
 
       const query = `
-          query GetComponentOptions($limit: Int, $orderBy: ${componentName}_order_by!, ${
-        search ? "$where: " + componentName + "_bool_exp!" : ""
+          query GetComponentOptions($limit: Int, $orderBy: ${hasuraTableName}_order_by!, ${
+        (search || ids) ? "$where: " + hasuraTableName + "_bool_exp!" : ""
       }) {
-            ${componentName}(${whereCondition}limit: $limit, order_by: [$orderBy]) {
+            ${hasuraTableName}(${whereCondition}limit: $limit, order_by: [$orderBy]) {
               ${valueField}
               ${labelField}
             }
@@ -52,7 +87,7 @@ export async function GET(
       console.log("query", query);
 
       const result = await adminClient.request(query, variables);
-      data = result[componentName] || [];
+      data = result[hasuraTableName] || [];
 
       queryExecuted = true;
     } catch (error) {
