@@ -55,7 +55,7 @@ export function TextList({ value, onChange, richText, placeholder, maxItems, dis
         disabled={disabled || (!!maxItems && items.length >= maxItems)}
         onClick={() => onChange([...items, ""])}
       >
-        <Plus className="mr-2 h-4 w-4" /> Add item
+        <Plus /> Add item
       </Button>
     </div>
   );

@@ -34,7 +34,7 @@ export function FileInput({ id, value, onChange, multiple, accept, maxFileSize, 
           ) : (
             <FileIcon className="h-6 w-6 text-muted-foreground" />
           )}
-          <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 truncate text-sm underline">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 truncate text-sm text-primary underline">
             {nameOf(url)}
           </a>
           <Button

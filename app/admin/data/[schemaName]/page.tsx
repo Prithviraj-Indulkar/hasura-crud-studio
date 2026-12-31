@@ -3,20 +3,27 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, Search, Settings2, Table2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CellValue } from "@/components/CellValue";
+import { useConfirm } from "@/components/Confirm";
+import { EmptyState, PageHeader } from "@/components/PageParts";
 import { ErrorMessage, Loading } from "@/components/PageState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { api, messageOf, showError } from "@/lib/client";
 import { fieldLabel, fieldsOf, findField, humanize, primaryKey } from "@/lib/schema";
-import type { DataRecord, Schema } from "@/lib/types";
+import type { DataRecord, Field, Schema } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type Page = { schema: Schema; columns: string[]; data: DataRecord[]; total: number };
 type Sort = { field: string; direction: "asc" | "desc" };
 
+const isNumber = (field?: Field) => (field?.type === "integer" || field?.type === "decimal") && !field.foreign_key;
+
 export default function RecordsPage() {
+  const confirm = useConfirm();
   const { schemaName } = useParams<{ schemaName: string }>();
   const [result, setResult] = useState<Page | null>(null);
   const [error, setError] = useState("");
@@ -62,10 +69,16 @@ export default function RecordsPage() {
   const pk = primaryKey(schema).name;
   const allowed = schema.schema_definition.operations ?? {};
   const sortable = schema.ui_schema?.list_view?.sortable_columns ?? fieldsOf(schema).map((f) => f.name);
+  const editUrl = (record: DataRecord) => `/admin/data/${schemaName}/${encodeURIComponent(record[pk])}/edit`;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const remove = async (id: string) => {
-    if (!confirm("Delete this record? This can't be undone.")) return;
+    const sure = await confirm({
+      title: "Delete this record?",
+      description: "This can't be undone.",
+      action: "Delete",
+    });
+    if (!sure) return;
     const url = `/api/data/${schemaName}/${encodeURIComponent(id)}`;
     try {
       try {
@@ -73,7 +86,8 @@ export default function RecordsPage() {
       } catch (e) {
         // 409: the record has children. Ask again, with what else would go.
         if ((e as { status?: number }).status !== 409) throw e;
-        if (!confirm(`${messageOf(e)}\n\nDelete everything?`)) return;
+        const all = await confirm({ title: "Delete everything?", description: messageOf(e), action: "Delete everything" });
+        if (!all) return;
         await api(`${url}?cascade=true`, "DELETE");
       }
       toast.success("Record deleted");
@@ -91,42 +105,43 @@ export default function RecordsPage() {
 
   return (
     <>
-      <Link href="/admin/schemas" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="mr-1 h-4 w-4" /> Schemas
-      </Link>
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">{humanize(schema.name)}</h1>
-          <p className="text-sm text-muted-foreground">{schema.description}</p>
-        </div>
+      <PageHeader title={humanize(schema.name)} description={schema.description}>
+        <Button asChild variant="outline">
+          <Link href={`/admin/schemas/edit?name=${schemaName}`}>
+            <Settings2 /> Edit schema
+          </Link>
+        </Button>
         {allowed.create !== false && (
           <Button asChild>
             <Link href={`/admin/data/${schemaName}/new`}>
-              <Plus className="mr-2 h-4 w-4" /> Add record
+              <Plus /> Add record
             </Link>
           </Button>
         )}
+      </PageHeader>
+      <div className="relative max-w-sm">
+        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          placeholder="Search"
+          aria-label="Search records"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="pl-9"
+        />
       </div>
-      <Input
-        placeholder="Search"
-        aria-label="Search records"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-sm bg-background"
-      />
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <div className="relative overflow-x-auto rounded-lg border bg-card shadow-xs">
         <table className="w-full text-sm">
-          <thead className="border-b text-left text-muted-foreground">
+          <thead className="border-b bg-muted text-left text-muted-foreground">
             <tr>
               {columns.map((name) => {
                 const field = findField(schema, name);
                 const label = field ? fieldLabel(field) : humanize(name);
                 const direction = sort?.field === name ? sort.direction : null;
                 return (
-                  <th key={name} className="whitespace-nowrap px-4 py-3 font-medium" aria-sort={direction ? (direction === "asc" ? "ascending" : "descending") : undefined}>
+                  <th key={name} className={cn("whitespace-nowrap px-4 py-3 font-medium", isNumber(field) && "text-right")} aria-sort={direction ? (direction === "asc" ? "ascending" : "descending") : undefined}>
                     {field && sortable.includes(name) ? (
-                      <button type="button" onClick={() => toggleSort(name)} className="inline-flex items-center gap-1 hover:text-foreground">
+                      <button type="button" onClick={() => toggleSort(name)} className="inline-flex items-center gap-1 hover:text-primary">
                         {label}
                         {direction === "asc" && <ArrowUp className="h-3 w-3" />}
                         {direction === "desc" && <ArrowDown className="h-3 w-3" />}
@@ -142,23 +157,33 @@ export default function RecordsPage() {
           </thead>
           <tbody className="divide-y">
             {data.map((record) => (
-              <tr key={record[pk]}>
-                {columns.map((name) => (
-                  <td key={name} className="max-w-64 truncate px-4 py-3">
-                    <CellValue value={record[name]} field={findField(schema, name)} />
-                  </td>
-                ))}
+              <tr key={record[pk]} className="transition-colors hover:bg-muted">
+                {columns.map((name, index) => {
+                  const field = findField(schema, name);
+                  const cell = <CellValue value={record[name]} field={field} />;
+                  return (
+                    <td key={name} className={cn("max-w-64 truncate px-4 py-3", isNumber(field) && "text-right tabular-nums")}>
+                      {index === 0 && allowed.update !== false ? (
+                        <Link href={editUrl(record)} className="font-medium hover:text-primary hover:underline">
+                          {cell}
+                        </Link>
+                      ) : (
+                        cell
+                      )}
+                    </td>
+                  );
+                })}
                 <td className="whitespace-nowrap px-4 py-2 text-right">
                   {allowed.update !== false && (
                     <Button asChild variant="ghost" size="icon">
-                      <Link href={`/admin/data/${schemaName}/${encodeURIComponent(record[pk])}/edit`} aria-label="Edit record">
-                        <Pencil className="h-4 w-4" />
+                      <Link href={editUrl(record)} aria-label="Edit record">
+                        <Pencil />
                       </Link>
                     </Button>
                   )}
                   {allowed.delete !== false && (
-                    <Button variant="ghost" size="icon" aria-label="Delete record" onClick={() => remove(String(record[pk]))}>
-                      <Trash2 className="h-4 w-4" />
+                    <Button variant="ghostDestructive" size="icon" aria-label="Delete record" onClick={() => remove(String(record[pk]))}>
+                      <Trash2 />
                     </Button>
                   )}
                 </td>
@@ -166,14 +191,17 @@ export default function RecordsPage() {
             ))}
           </tbody>
         </table>
-        {data.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">No records found</p>}
+        {data.length === 0 && (
+          <EmptyState icon={query ? Search : Table2} title={query ? "No records found" : "No records yet"}>
+            {query ? `Nothing matches "${query}".` : allowed.create !== false && "Add the first one to see it here."}
+          </EmptyState>
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
         <span>{total} {total === 1 ? "record" : "records"}</span>
         <div className="flex items-center gap-3">
-          <select
+          <NativeSelect
             aria-label="Records per page"
-            className="h-9 rounded-md border bg-background px-2"
             value={pageSize}
             onChange={(e) => {
               setPageSize(Number(e.target.value));
@@ -181,9 +209,9 @@ export default function RecordsPage() {
             }}
           >
             {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} per page</option>)}
-          </select>
+          </NativeSelect>
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-          Page {page} of {totalPages}
+          <span className="whitespace-nowrap">Page {page} of {totalPages}</span>
           <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       </div>

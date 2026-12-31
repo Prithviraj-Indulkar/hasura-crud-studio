@@ -33,7 +33,7 @@ export function RichText({ value, onChange, placeholder, disabled }: Props) {
   return (
     <ReactQuill
       theme="snow"
-      className="bg-background"
+      className="rich-text bg-background"
       value={current === clean(raw) ? raw : current}
       onChange={(html, _delta, source) => {
         // The editor also reports its own clean-up while it loads; that isn't an edit.

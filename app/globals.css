@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
 @theme inline {
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-canvas: var(--canvas);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-ring: var(--ring);
@@ -25,34 +30,126 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/*
+ * The studio's palette: teal, with greys that lean towards it, and red only for
+ * errors and deleting. Every color in the app comes from here, so change these
+ * values to rebrand it.
+ */
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
+  /* The page, and the white surfaces on it. */
+  --canvas: oklch(0.977 0.005 200);
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --foreground: oklch(0.25 0.025 215);
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  /* Main actions, links and selected things. */
+  --primary: oklch(0.49 0.085 195);
+  --primary-foreground: oklch(1 0 0);
+  /* Hovered things, and quiet marks such as badges. */
+  --accent: oklch(0.95 0.025 190);
+  --accent-foreground: oklch(0.38 0.07 195);
+  --secondary: oklch(0.945 0.008 205);
+  --secondary-foreground: oklch(0.38 0.025 215);
+  --muted: oklch(0.965 0.006 200);
+  --muted-foreground: oklch(0.49 0.025 215);
+  --destructive: oklch(0.54 0.2 25);
+  /* Dividers; the outline of inputs is darker, so that they are easy to find. */
+  --border: oklch(0.905 0.01 205);
+  --input: oklch(0.65 0.02 210);
+  --ring: oklch(0.58 0.095 195);
+  --sidebar: oklch(0.27 0.042 205);
+  --sidebar-foreground: oklch(0.97 0.008 200);
+  --sidebar-muted: oklch(0.8 0.025 200);
+  --sidebar-accent: oklch(0.37 0.055 200);
 }
 
 @layer base {
   * {
     @apply border-border;
   }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-canvas text-foreground;
+    accent-color: var(--primary);
     font-family: system-ui, sans-serif;
   }
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Toasts. */
+[data-sonner-toaster] [data-sonner-toast] {
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  background: var(--popover);
+  border-color: var(--border);
+  color: var(--muted-foreground);
+}
+[data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--primary);
+}
+[data-sonner-toast][data-type="error"] [data-icon] {
+  color: var(--destructive);
+}
+
+/* The rich text editor brings its own colors; give it ours. */
+.rich-text .ql-toolbar.ql-snow {
+  border-color: var(--input);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--muted);
+  font-family: inherit;
+}
+.rich-text .ql-container.ql-snow {
+  border-color: var(--input);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  font-family: inherit;
+  font-size: 0.875rem;
+}
+.rich-text:focus-within .ql-toolbar.ql-snow,
+.rich-text:focus-within .ql-container.ql-snow {
+  border-color: var(--ring);
+}
+.rich-text .ql-editor {
+  min-height: 8rem;
+}
+.rich-text .ql-editor:focus-visible {
+  outline: none;
+}
+.rich-text .ql-editor.ql-blank::before {
+  color: var(--muted-foreground);
+  font-style: normal;
+}
+.rich-text .ql-snow a,
+.rich-text .ql-snow .ql-tooltip a {
+  color: var(--primary);
+}
+.rich-text .ql-snow .ql-picker {
+  color: var(--foreground);
+}
+.rich-text .ql-snow .ql-stroke {
+  stroke: var(--foreground);
+}
+.rich-text .ql-snow .ql-fill {
+  fill: var(--foreground);
+}
+.rich-text .ql-snow.ql-toolbar :is(button, .ql-picker-label, .ql-picker-item):is(:hover, :focus, .ql-active) {
+  color: var(--primary);
+}
+.rich-text .ql-snow.ql-toolbar :is(button, .ql-picker-label):is(:hover, :focus, .ql-active) .ql-stroke {
+  stroke: var(--primary);
+}
+.rich-text .ql-snow.ql-toolbar :is(button, .ql-picker-label):is(:hover, :focus, .ql-active) .ql-fill {
+  fill: var(--primary);
 }

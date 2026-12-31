@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormProvider, useForm, useFormContext } from "react-hook-form";
 import { toast } from "sonner";
+import { PageHeader, Panel } from "@/components/PageParts";
 import { ErrorMessage, Loading } from "@/components/PageState";
 import { Button } from "@/components/ui/button";
 import { api, messageOf } from "@/lib/client";
@@ -73,10 +74,11 @@ function LoadedForm({ schema, schemas, data, recordId }: Config & { recordId?: s
   return (
     <FormProvider {...form}>
       <form onSubmit={save} noValidate className="space-y-6">
-        <h1 className="text-2xl font-semibold">
-          {recordId ? "Edit" : "New"} record in {humanize(schema.name)}
-        </h1>
-        <PreviewLink schema={schema} />
+        <PageHeader
+          title={`${recordId ? "Edit" : "New"} record in ${humanize(schema.name)}`}
+          description={schema.schema_definition.table.preview_url && <PreviewLink schema={schema} />}
+          back={{ href: listUrl, label: humanize(schema.name) }}
+        />
         {tabs.length > 1 && (
           <div role="tablist" className="flex flex-wrap gap-1 border-b">
             {tabs.map((tab, index) => (
@@ -89,8 +91,8 @@ function LoadedForm({ schema, schemas, data, recordId }: Config & { recordId?: s
                 className={cn(
                   "-mb-px border-b-2 px-4 py-2 text-sm",
                   index === activeTab
-                    ? "border-foreground font-medium"
-                    : "border-transparent text-muted-foreground hover:text-foreground"
+                    ? "border-primary font-medium text-primary"
+                    : "border-transparent text-muted-foreground hover:border-input hover:text-foreground"
                 )}
               >
                 {tab.title}
@@ -104,9 +106,8 @@ function LoadedForm({ schema, schemas, data, recordId }: Config & { recordId?: s
             {tab.sections.map((section) => {
               const columns = Math.min(section.columns ?? 1, 4);
               return (
-                <section key={section.title} className="rounded-lg border bg-card p-4">
-                  <h2 className="mb-3 font-medium">{section.title}</h2>
-                  <div className={cn("grid gap-4", ["", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-4"][columns - 1])}>
+                <Panel key={section.title} title={section.title}>
+                  <div className={cn("grid gap-5", ["", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-4"][columns - 1])}>
                     {section.fields.map((name) => {
                       const field = findField(schema, name);
                       if (!field || !isVisible(field)) return null;
@@ -118,7 +119,7 @@ function LoadedForm({ schema, schemas, data, recordId }: Config & { recordId?: s
                       );
                     })}
                   </div>
-                </section>
+                </Panel>
               );
             })}
             {tab.relationships.map((rel) => (
@@ -127,8 +128,9 @@ function LoadedForm({ schema, schemas, data, recordId }: Config & { recordId?: s
           </div>
         ))}
         {saveError && <ErrorMessage>{saveError}</ErrorMessage>}
-        <div className="flex justify-end gap-2">
-          <Button asChild variant="ghost">
+        <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-2 border-t bg-canvas px-4 py-3 sm:mx-0 sm:px-0">
+          {isDirty && <span className="mr-auto text-sm text-muted-foreground">Unsaved changes</span>}
+          <Button asChild variant="outline">
             <Link href={listUrl}>Cancel</Link>
           </Button>
           <Button type="submit" disabled={isSubmitting || (!!recordId && !isDirty)}>
@@ -146,15 +148,15 @@ function PreviewLink({ schema }: { schema: Schema }) {
   if (!config) return null;
   const url = previewUrl(schema, watch());
   return (
-    <p className="text-sm text-muted-foreground">
+    <>
       {config.label ?? "Preview"}:{" "}
       {url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer" className="break-all underline">
+        <a href={url} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline">
           {url}
         </a>
       ) : (
         "fill in the form to see the address"
       )}
-    </p>
+    </>
   );
 }

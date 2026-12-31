@@ -18,10 +18,15 @@ export function CellValue({ value, field }: { value: unknown; field?: Field }) {
   if (field.type === "timestamp")
     return new Date(String(value)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   if (field.type === "enum")
-    return field.ui_config?.options?.find((o) => o.value === value)?.label ?? String(value);
+    return (
+      <Badge variant="secondary">
+        {field.ui_config?.options?.find((o) => o.value === value)?.label ?? String(value)}
+      </Badge>
+    );
+  if (field.type === "decimal" && field.precision) return Number(value).toFixed(field.precision);
   if (field.type === "image")
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={String(value)} alt="" className="h-10 w-10 rounded object-cover" />;
+    return <img src={String(value)} alt="" className="h-10 w-10 rounded-md border object-cover" />;
   if (Array.isArray(value)) return value.join(", ") || <Empty />;
   if (typeof value === "object") return JSON.stringify(value);
   if (field.ui_config?.widget === "rich_text")
