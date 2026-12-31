@@ -1,0 +1,54 @@
+# The whole app: docker compose up -d
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: postgres # Only reachable from inside this file's network.
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U postgres
+      interval: 3s
+      retries: 20
+
+  hasura:
+    image: hasura/graphql-engine:v2.48.1
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080" # The Hasura console, on this machine only.
+    environment:
+      HASURA_GRAPHQL_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+      HASURA_GRAPHQL_ADMIN_SECRET: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in the .env file}
+      HASURA_GRAPHQL_ENABLE_CONSOLE: "true"
+      HASURA_GRAPHQL_ENABLE_TELEMETRY: "false"
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - hasura
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      HASURA_GRAPHQL_ENDPOINT: http://hasura:8080
+      HASURA_ADMIN_SECRET: ${ADMIN_PASSWORD}
+      # Optional: keep uploads in S3 instead of the uploads volume.
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_CDN_URL: ${S3_CDN_URL:-}
+      S3_CDN_ROOT_PATH: ${S3_CDN_ROOT_PATH:-}
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+    volumes:
+      - uploads:/data/uploads
+
+volumes:
+  postgres:
+  uploads:
