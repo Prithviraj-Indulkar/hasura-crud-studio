@@ -1,69 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getHasuraAdminClient } from "@/lib/hasura/client";
-import { MediaService } from "@/lib/services/MediaService";
+import { NextRequest } from "next/server";
+import { respond } from "@/lib/api";
+import { deleteMedia, updateMedia } from "@/lib/media";
 
-const mediaService = new MediaService();
+type Context = { params: Promise<{ id: string }> };
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const hasuraClient = getHasuraAdminClient();
-    const mediaItem = await mediaService.getMediaById(hasuraClient, params.id);
+/** Changes filename, alternative_text, caption or folder_id. */
+export const PUT = (request: NextRequest, { params }: Context) =>
+  respond(async () => updateMedia((await params).id, await request.json()));
 
-    if (!mediaItem) {
-      return NextResponse.json({ error: "Media not found" }, { status: 404 });
-    }
-
-    return NextResponse.json(mediaItem);
-  } catch (error: any) {
-    console.error("Media API error:", error);
-    return NextResponse.json(
-      { error: "Internal server error", message: error.message },
-      { status: 500 }
-    );
-  }
-}
-
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const updates = await request.json();
-    const hasuraClient = getHasuraAdminClient();
-
-    const updatedMedia = await mediaService.updateMedia(
-      hasuraClient,
-      params.id,
-      updates
-    );
-
-    return NextResponse.json(updatedMedia);
-  } catch (error: any) {
-    console.error("Media update error:", error);
-    return NextResponse.json(
-      { error: "Internal server error", message: error.message },
-      { status: 500 }
-    );
-  }
-}
-
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  try {
-    const hasuraClient = getHasuraAdminClient();
-    await mediaService.deleteMedia(hasuraClient, params.id);
-
-    return NextResponse.json({ success: true }, { status: 204 });
-  } catch (error: any) {
-    console.error("Media delete error:", error);
-    return NextResponse.json(
-      { error: "Internal server error", message: error.message },
-      { status: 500 }
-    );
-  }
-}
+export const DELETE = (_: NextRequest, { params }: Context) =>
+  respond(async () => {
+    await deleteMedia((await params).id);
+    return { deleted: true };
+  });
