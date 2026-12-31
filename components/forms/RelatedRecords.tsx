@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Controller, get, useFieldArray, useFormContext } from "react-hook-form";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { Panel } from "@/components/PageParts";
 import { Button } from "@/components/ui/button";
 import {
   asArray,
@@ -37,24 +38,24 @@ export function RelatedRecords(props: Props) {
 
   if (!target) {
     return (
-      <Group title={title}>
+      <Panel title={title}>
         <p className="text-sm text-muted-foreground">
           The schema &quot;{rel.target_component}&quot; doesn&apos;t exist yet.
         </p>
-      </Group>
+      </Panel>
     );
   }
   if (rel.type === "many-to-one") {
     const field = findField(schema, rel.source_field);
     return field ? (
-      <Group title={title}>
+      <Panel title={title}>
         <FieldInput schema={schema} schemas={schemas} field={field} path={path} isSaved={isSaved} />
-      </Group>
+      </Panel>
     ) : null;
   }
   if (rel.type === "many-to-many") {
     return (
-      <Group title={title}>
+      <Panel title={title}>
         {rel.junction ? (
           <Controller
             name={path + rel.name}
@@ -75,7 +76,7 @@ export function RelatedRecords(props: Props) {
         ) : (
           <p className="text-sm text-muted-foreground">Add a &quot;junction&quot; to this relationship to edit it.</p>
         )}
-      </Group>
+      </Panel>
     );
   }
   if (ancestors.includes(target.name)) return null;
@@ -95,18 +96,18 @@ function SingleChild({ schema, schemas, rel, path, ancestors, target, title }: C
   const set = (value: DataRecord | null) => setValue(name, value, { shouldDirty: true });
 
   return (
-    <Group
+    <Panel
       title={title}
       action={
         item
           ? !rel.read_only && rel.config?.allow_delete !== false && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => set(null)}>
-                <Trash2 className="mr-2 h-4 w-4" /> Remove
+              <Button type="button" variant="ghostDestructive" size="sm" onClick={() => set(null)}>
+                <Trash2 /> Remove
               </Button>
             )
           : !rel.read_only && rel.config?.allow_create !== false && (
               <Button type="button" variant="outline" size="sm" onClick={() => set(emptyRecord(target))}>
-                <Plus className="mr-2 h-4 w-4" /> Add {title}
+                <Plus /> Add {title}
               </Button>
             )
       }
@@ -123,7 +124,7 @@ function SingleChild({ schema, schemas, rel, path, ancestors, target, title }: C
       ) : (
         <p className="text-sm text-muted-foreground">Nothing added yet.</p>
       )}
-    </Group>
+    </Panel>
   );
 }
 
@@ -141,7 +142,7 @@ function ChildList({ schema, schemas, rel, path, ancestors, target, title }: Chi
   const canSort = !rel.read_only && !!rel.config?.sort_field && fields.length > 1;
 
   return (
-    <Group
+    <Panel
       title={`${title} (${fields.length})`}
       action={
         canAdd && (
@@ -154,7 +155,7 @@ function ChildList({ schema, schemas, rel, path, ancestors, target, title }: Chi
               setOpen("last");
             }}
           >
-            <Plus className="mr-2 h-4 w-4" /> Add entry
+            <Plus /> Add entry
           </Button>
         )
       }
@@ -170,7 +171,7 @@ function ChildList({ schema, schemas, rel, path, ancestors, target, title }: Chi
             !!get(formState.errors, `${name}.${index}`);
           const item = values[index] ?? {};
           return (
-            <li key={key} className="rounded-md border bg-background">
+            <li key={key} className="overflow-hidden rounded-md border bg-muted/50">
               <div className="flex items-center gap-1 p-2">
                 <Button
                   type="button"
@@ -178,9 +179,9 @@ function ChildList({ schema, schemas, rel, path, ancestors, target, title }: Chi
                   size="sm"
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : key)}
-                  className="min-w-0 flex-1 justify-start"
+                  className="min-w-0 flex-1 justify-start text-foreground"
                 >
-                  {isOpen ? <ChevronDown className="mr-2 h-4 w-4" /> : <ChevronRight className="mr-2 h-4 w-4" />}
+                  {isOpen ? <ChevronDown /> : <ChevronRight />}
                   <ChildTitle schema={target} schemas={schemas} rel={rel} item={item} fallback={`Entry ${index + 1}`} />
                 </Button>
                 {canSort && (
@@ -194,12 +195,12 @@ function ChildList({ schema, schemas, rel, path, ancestors, target, title }: Chi
                   </>
                 )}
                 {canDelete && (
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove entry ${index + 1}`} onClick={() => remove(index)}>
+                  <Button type="button" variant="ghostDestructive" size="icon" aria-label={`Remove entry ${index + 1}`} onClick={() => remove(index)}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 )}
               </div>
-              <div className={isOpen ? "border-t p-4" : "hidden"}>
+              <div className={isOpen ? "border-t bg-background p-4" : "hidden"}>
                 <ChildFields
                   schema={target}
                   schemas={schemas}
@@ -213,7 +214,7 @@ function ChildList({ schema, schemas, rel, path, ancestors, target, title }: Chi
           );
         })}
       </ul>
-    </Group>
+    </Panel>
   );
 }
 
@@ -262,17 +263,5 @@ function ChildFields({ schema, schemas, rel, path, isSaved, ancestors }: Omit<Pr
           <RelatedRecords key={r.name} schema={schema} schemas={schemas} rel={r} path={path} isSaved={isSaved} ancestors={ancestors} />
         ))}
     </fieldset>
-  );
-}
-
-function Group({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="rounded-lg border bg-card p-4">
-      <div className="mb-3 flex min-h-9 items-center justify-between gap-2">
-        <h3 className="font-medium">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
   );
 }

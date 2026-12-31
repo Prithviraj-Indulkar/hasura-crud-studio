@@ -4,10 +4,13 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/PageParts";
 import { ErrorMessage, Loading } from "@/components/PageState";
+import { useSchemas } from "@/components/Schemas";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, messageOf } from "@/lib/client";
+import { humanize } from "@/lib/schema";
 import type { Schema } from "@/lib/types";
 
 const STARTER: Schema = {
@@ -37,6 +40,7 @@ export default function EditSchemaPage() {
 
 function Editor() {
   const router = useRouter();
+  const { reload } = useSchemas();
   const name = useSearchParams().get("name");
   const [text, setText] = useState(name ? "" : JSON.stringify(STARTER, null, 2));
   const [error, setError] = useState("");
@@ -67,6 +71,7 @@ function Editor() {
     try {
       await api("/api/schemas", "POST", schema);
       toast.success("Schema saved");
+      reload();
       router.push(`/admin/data/${schema.name}`);
     } catch (e) {
       setError(messageOf(e));
@@ -76,23 +81,21 @@ function Editor() {
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold">{name ? `Edit ${name}` : "New schema"}</h1>
-        <p className="text-sm text-muted-foreground">
-          Saving creates the table if it doesn&apos;t exist and adds any missing columns. It never
-          removes or changes a column.
-        </p>
-      </div>
+      <PageHeader
+        title={name ? `Edit ${humanize(name)}` : "New schema"}
+        description="Saving creates the table if it doesn't exist and adds any missing columns. It never removes or changes a column."
+        back={{ href: "/admin/schemas", label: "Schemas" }}
+      />
       <Textarea
         aria-label="Schema as JSON"
         spellCheck={false}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        className="h-[60vh] bg-background font-mono text-sm"
+        className="h-[60vh] p-4 font-mono leading-relaxed"
       />
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <div className="flex justify-end gap-2">
-        <Button asChild variant="ghost">
+        <Button asChild variant="outline">
           <Link href="/admin/schemas">Cancel</Link>
         </Button>
         <Button onClick={save} disabled={saving || !text}>

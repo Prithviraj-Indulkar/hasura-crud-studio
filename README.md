@@ -87,6 +87,10 @@ Your data is in the Docker volumes `postgres` and `uploads`. Back up both. `dock
 
 Uploaded files are public to anyone with their address. With S3, the bucket or the CDN in front of it must allow public reads.
 
+## Change the colors
+
+Every color comes from the variables at the top of `app/globals.css`. Change `--primary`, `--accent` and the `--sidebar` ones to match your brand.
+
 ## Work on the code
 
 You need Node.js 20 or newer. With `ADMIN_PASSWORD` set in `.env`, as above:

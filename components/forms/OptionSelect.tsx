@@ -102,7 +102,7 @@ export function OptionSelect({
               aria-expanded={open}
               aria-label={multiple ? placeholder : undefined}
               disabled={disabled}
-              className="min-w-0 flex-1 justify-between font-normal"
+              className="min-w-0 flex-1 justify-between border-input px-3 font-normal"
             >
               <span className="truncate">
                 {!multiple && value[0] ? (labels[value[0]] ?? "…") : placeholder}
@@ -124,10 +124,10 @@ export function OptionSelect({
                   <button
                     type="button"
                     onClick={() => choose(option)}
-                    className="flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm hover:bg-muted"
+                    className="flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground"
                   >
                     <span className="truncate">{option.label}</span>
-                    {value.includes(option.value) && <Check className="h-4 w-4 shrink-0" />}
+                    {value.includes(option.value) && <Check className="h-4 w-4 shrink-0 text-primary" />}
                   </button>
                 </li>
               ))}
@@ -151,7 +151,7 @@ export function OptionSelect({
       {multiple && value.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {value.map((chosen) => (
-            <li key={chosen} className="flex items-center gap-1 rounded-full border bg-muted py-1 pl-3 pr-1 text-sm">
+            <li key={chosen} className="flex items-center gap-1 rounded-full bg-accent py-1 pl-3 pr-1 text-sm text-accent-foreground">
               {labels[chosen] ?? "…"}
               <button
                 type="button"
